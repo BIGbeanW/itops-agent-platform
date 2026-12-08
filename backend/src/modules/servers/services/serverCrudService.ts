@@ -30,6 +30,7 @@ export type ServerCreateInput = {
   tags?: string[];
   os_type?: string;
   ssh_key_id?: string;
+  group_ids?: string[];
 };
 
 export type ServerUpdateInput = Partial<ServerCreateInput> & { enabled?: number };
@@ -86,6 +87,9 @@ export const serverCrudService = {
       os_type: input.os_type || 'linux',
       ssh_key_id: input.ssh_key_id || null,
     });
+    if (input.group_ids !== undefined) {
+      serverRepository.groups.replaceMappings(id, input.group_ids);
+    }
     return { success: true, data: { id } };
   },
 
@@ -129,6 +133,9 @@ export const serverCrudService = {
       os_type: input.os_type,
       ssh_key_id: input.ssh_key_id !== undefined ? input.ssh_key_id : undefined,
     });
+    if (input.group_ids !== undefined) {
+      serverRepository.groups.replaceMappings(id, input.group_ids);
+    }
     return { success: true };
   },
 

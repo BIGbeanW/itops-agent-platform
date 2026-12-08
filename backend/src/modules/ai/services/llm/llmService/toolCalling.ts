@@ -114,7 +114,7 @@ export async function callLLMAPIWithTools(
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${apiKey}`
             },
-            timeout: 60000,
+            timeout: 120000,
             signal: s,
           }
         ),

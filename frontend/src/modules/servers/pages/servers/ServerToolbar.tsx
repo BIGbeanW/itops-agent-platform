@@ -1,5 +1,4 @@
 import { Plus, RefreshCw, Terminal } from 'lucide-react';
-import clsx from 'clsx';
 import { ImportExport } from '../../../../modules/import-export/components/ImportExport';
 import type { Server as ServerType } from '../types';
 
@@ -8,9 +7,6 @@ interface ServerToolbarProps {
   resetForm: () => void;
   setSelectedServer: (s: ServerType | null) => void;
   setIsModalOpen: (v: boolean) => void;
-  selectedServer: ServerType | null;
-  activeTab: string;
-  setActiveTab: (tab: 'servers' | 'compliance' | 'command-history' | 'compliance-history') => void;
 }
 
 export function ServerToolbar({
@@ -18,9 +14,6 @@ export function ServerToolbar({
   resetForm,
   setSelectedServer,
   setIsModalOpen,
-  selectedServer,
-  activeTab,
-  setActiveTab,
 }: ServerToolbarProps) {
   return (
     <>
@@ -82,61 +75,6 @@ export function ServerToolbar({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* 标签页导航 */}
-      <div className="flex gap-2 border-b border-border">
-        <button
-          onClick={() => {
-            setActiveTab('servers');
-            setSelectedServer(null);
-          }}
-          className={clsx(
-            'px-4 py-2 border-b-2 text-sm transition-colors',
-            activeTab === 'servers'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-text-secondary hover:text-text-primary',
-          )}
-        >
-          服务器列表
-        </button>
-        {selectedServer && (
-          <>
-            <button
-              onClick={() => setActiveTab('compliance')}
-              className={clsx(
-                'px-4 py-2 border-b-2 text-sm transition-colors',
-                activeTab === 'compliance'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary',
-              )}
-            >
-              合规检查
-            </button>
-            <button
-              onClick={() => setActiveTab('command-history')}
-              className={clsx(
-                'px-4 py-2 border-b-2 text-sm transition-colors',
-                activeTab === 'command-history'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary',
-              )}
-            >
-              命令历史
-            </button>
-            <button
-              onClick={() => setActiveTab('compliance-history')}
-              className={clsx(
-                'px-4 py-2 border-b-2 text-sm transition-colors',
-                activeTab === 'compliance-history'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary',
-              )}
-            >
-              检查历史
-            </button>
-          </>
-        )}
       </div>
     </>
   );

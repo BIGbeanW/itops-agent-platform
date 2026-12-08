@@ -1,7 +1,14 @@
 import { useRef } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
-import type { Server } from './types';
+import type { Server, ServerGroup } from './types';
 import { SshKeySection } from './SshKeySection';
+
+function flattenGroups(groups: ServerGroup[], depth = 0): Array<{ id: string; label: string }> {
+  return groups.flatMap((group) => [
+    { id: group.id, label: `${'　'.repeat(depth)}${group.name}` },
+    ...flattenGroups(group.children || [], depth + 1),
+  ]);
+}
 
 interface FormData {
   name: string;
@@ -16,6 +23,7 @@ interface FormData {
   os_type: 'linux' | 'windows';
   vnc_port: number;
   vnc_password: string;
+  group_id: string;
 }
 
 interface ServerFormModalProps {
@@ -46,6 +54,7 @@ interface ServerFormModalProps {
   selectedSshKeyId: string;
   onSelectedSshKeyIdChange: (v: string) => void;
   navigate: (path: string) => void;
+  groupsData?: ServerGroup[];
 }
 
 export function ServerFormModal({
@@ -73,6 +82,7 @@ export function ServerFormModal({
   selectedSshKeyId,
   onSelectedSshKeyIdChange,
   navigate,
+  groupsData,
 }: ServerFormModalProps) {
   if (!isOpen) return null;
 
@@ -145,6 +155,22 @@ export function ServerFormModal({
                 required
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-text-secondary mb-2">所属分组</label>
+            <select
+              value={formData.group_id || ''}
+              onChange={(e) => updateField('group_id', e.target.value)}
+              className="w-full px-4 py-2 bg-background border border-border rounded-lg focus:outline-none focus:border-primary text-text-primary"
+            >
+              <option value="">未分组</option>
+              {flattenGroups(groupsData || []).map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center gap-2">

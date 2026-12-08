@@ -56,6 +56,7 @@ export function useAIModels() {
       aiApi.updateModel(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['aiModels'] });
+      setShowAddModal(false);
       setEditingModel(null);
       resetForm();
       setAddStep('select');
@@ -117,13 +118,13 @@ export function useAIModels() {
     },
     onSuccess: (data, id) => {
       setTestingModel(null);
-      // aiApi.testModel 返回完整 axios 响应（含 success / data 字段）
-      const payload = data as { success?: boolean; data?: { message?: string } };
+      // 拦截器已解开 { success, data }，这里拿到的是 { status, message, latency_ms }
+      const payload = data as { success?: boolean; status?: string; message?: string; data?: { message?: string } };
       setTestResults(prev => ({
         ...prev,
         [id]: {
-          success: !!payload?.success,
-          message: payload?.data?.message || ''
+          success: payload?.success === true || payload?.status === 'success',
+          message: payload?.message || payload?.data?.message || ''
         }
       }));
       queryClient.invalidateQueries({ queryKey: ['aiModels'] });
@@ -162,13 +163,15 @@ export function useAIModels() {
 
   const openEditModal = (model: AIModel) => {
     setEditingModel(model);
+    const rawTags = model.tags as string[] | string | undefined;
+    const tags = Array.isArray(rawTags) ? rawTags.join(', ') : (rawTags || '');
     setFormData({
       name: model.name,
       provider_type: model.provider_type,
       model_id: model.model_id,
       api_key: model.api_key || '',
       api_base: model.api_base || '',
-      tags: model.tags ? model.tags.join(', ') : ''
+      tags
     });
     setAddStep('form');
     setShowProviderDropdown(false);
@@ -179,9 +182,13 @@ export function useAIModels() {
     setFormData({
       ...formData,
       provider_type: providerValue as AIModelFormData['provider_type'],
-      api_base: defaultBase,
-      model_id: defaultModels[0] || '',
-      name: label
+      ...(editingModel
+        ? {}
+        : {
+            api_base: defaultBase,
+            model_id: defaultModels[0] || '',
+            name: label,
+          }),
     });
     setAddStep('form');
     setShowProviderDropdown(false);

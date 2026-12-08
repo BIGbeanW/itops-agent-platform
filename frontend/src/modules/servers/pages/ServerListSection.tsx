@@ -30,6 +30,8 @@ interface ServerListSectionProps {
   onCollectAllMetrics: () => void;
   onOpenImport: () => void;
   onOpenGroupModal: () => void;
+  onEditGroup: (group: ServerGroup) => void;
+  onDeleteGroup: (group: ServerGroup) => void;
   onTestConnection: (server: ServerType) => void;
   onCollectInfo: (server: ServerType) => void;
   onCollectMetrics: (server: ServerType) => void;
@@ -60,6 +62,8 @@ export function ServerListSection({
   onCollectAllMetrics,
   onOpenImport,
   onOpenGroupModal,
+  onEditGroup,
+  onDeleteGroup,
   onTestConnection,
   onCollectInfo,
   onCollectMetrics,
@@ -135,7 +139,13 @@ export function ServerListSection({
               </button>
             </div>
             {groupsData && groupsData.length > 0 ? (
-              <GroupTree groups={groupsData} selectedGroupId={selectedGroupId} onSelectGroup={onSelectGroupId} />
+              <GroupTree
+                groups={groupsData}
+                selectedGroupId={selectedGroupId}
+                onSelectGroup={onSelectGroupId}
+                onEditGroup={onEditGroup}
+                onDeleteGroup={onDeleteGroup}
+              />
             ) : (
               <p className="text-xs text-text-secondary py-4 text-center">暂无分组</p>
             )}

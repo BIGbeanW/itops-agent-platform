@@ -181,6 +181,7 @@ export function useServerActionsHandlers(
       os_type: server.os_type === 'windows' ? 'windows' : 'linux',
       vnc_port: server.vnc_port || 5900,
       vnc_password: '',
+      group_id: server.groups && server.groups[0] ? server.groups[0].id : '',
     });
     setIsModalOpen(true);
   };
@@ -188,7 +189,12 @@ export function useServerActionsHandlers(
   const handleTestConnection = (server: Server) => {
     testConnectionMutation.mutate(server.id, {
       onSuccess: (data: any) => {
-        toast.success(data.message);
+        const message = data?.message || data?.data?.message || '连接测试完成';
+        if (data?.success === false) toast.error(message);
+        else toast.success(message);
+      },
+      onError: (err: unknown) => {
+        toast.error(err instanceof Error ? err.message : '连接测试失败');
       },
     });
   };
@@ -200,7 +206,10 @@ export function useServerActionsHandlers(
       { id: selectedServer.id, command },
       {
         onSuccess: (data: any) => {
-          setCommandResult(data.data);
+          setCommandResult(data && data.command !== undefined ? data : data?.data);
+        },
+        onError: (err: unknown) => {
+          toast.error(err instanceof Error ? err.message : '命令执行失败');
         },
         onSettled: () => {
           setIsExecuting(false);
@@ -223,7 +232,10 @@ export function useServerActionsHandlers(
       { id: selectedServer.id, options: complianceOptions },
       {
         onSuccess: (data: any) => {
-          setComplianceResults(data.data);
+          setComplianceResults(data && data.success === true && data.data ? data.data : data);
+        },
+        onError: (err: unknown) => {
+          toast.error(err instanceof Error ? err.message : '合规检查失败');
         },
         onSettled: () => {
           setIsRunningCompliance(false);
@@ -319,7 +331,7 @@ ${serverInfo.disk_gb ? `磁盘大小：${serverInfo.disk_gb}GB` : ''}
     setAiGeneratedCommand('');
     setAiCommandExplanation('');
     setAiPrompt('');
-    setActiveTab('servers');
+    setActiveTab('command');
     setSelectedServer(aiCommandServer);
     setCommand(aiGeneratedCommand);
     setCommandResult(null);
@@ -329,7 +341,7 @@ ${serverInfo.disk_gb ? `磁盘大小：${serverInfo.disk_gb}GB` : ''}
       { id: aiCommandServer!.id, command: aiGeneratedCommand },
       {
         onSuccess: (data: any) => {
-          setCommandResult(data.data);
+          setCommandResult(data && data.command !== undefined ? data : data?.data);
         },
         onSettled: () => {
           setIsExecuting(false);
@@ -338,13 +350,20 @@ ${serverInfo.disk_gb ? `磁盘大小：${serverInfo.disk_gb}GB` : ''}
     );
   };
 
+  const readBatchResult = (result: any) => {
+    const payload = result && result.data && typeof result.data.success === 'number' ? result.data : (result || {});
+    const firstError = payload.errors && payload.errors[0] && payload.errors[0].error;
+    return { payload, firstError: firstError || '' };
+  };
+
   const handleCollectAll = async () => {
     setIsCollecting(true);
     try {
       const result = await collectAllMutation.mutateAsync();
-      toast.success(`采集完成: ${result.data.success} 成功, ${result.data.failed} 失败`);
-    } catch {
-      toast.error('批量采集失败');
+      const { payload, firstError } = readBatchResult(result);
+      toast.success(`采集完成: ${payload.success || 0} 成功, ${payload.failed || 0} 失败${firstError ? `。${firstError}` : ''}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '批量采集失败');
     } finally {
       setIsCollecting(false);
     }
@@ -366,9 +385,10 @@ ${serverInfo.disk_gb ? `磁盘大小：${serverInfo.disk_gb}GB` : ''}
     setIsCollectingMetrics(true);
     try {
       const result = await collectAllMetricsMutation.mutateAsync();
-      toast.success(`指标采集完成: ${result.data.success} 成功, ${result.data.failed} 失败`);
-    } catch {
-      toast.error('批量采集失败');
+      const { payload, firstError } = readBatchResult(result);
+      toast.success(`指标采集完成: ${payload.success || 0} 成功, ${payload.failed || 0} 失败${firstError ? `。${firstError}` : ''}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '批量采集失败');
     } finally {
       setIsCollectingMetrics(false);
     }
@@ -376,10 +396,15 @@ ${serverInfo.disk_gb ? `磁盘大小：${serverInfo.disk_gb}GB` : ''}
 
   const handleGroupSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const payload = {
+      name: groupFormData.name,
+      description: groupFormData.description || '',
+      parent_id: groupFormData.parent_id || null,
+    };
     if (editingGroup) {
-      updateGroupMutation.mutate({ id: editingGroup.id, data: groupFormData });
+      updateGroupMutation.mutate({ id: editingGroup.id, data: payload });
     } else {
-      createGroupMutation.mutate(groupFormData);
+      createGroupMutation.mutate(payload);
     }
   };
 

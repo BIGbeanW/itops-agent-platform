@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
-import { logger } from '@/lib/logger';
 import api from '../../../../lib/api';
+import { useToast } from '../../../../contexts/ToastContext';
 import type { Server as ServerType, ComplianceCheck } from '../types';
 
 interface ComplianceHistorySectionProps {
@@ -13,6 +13,7 @@ export function ComplianceHistorySection({
   selectedServer,
   complianceHistory,
 }: ComplianceHistorySectionProps) {
+  const toast = useToast();
   return (
     <div className="bg-surface border border-border rounded-lg p-6">
       <div className="flex items-center justify-between mb-6">
@@ -23,7 +24,7 @@ export function ComplianceHistorySection({
           onClick={async () => {
             try {
               const response = await api.get(
-                `/api/servers/${selectedServer.id}/compliance-history/export`,
+                `/servers/${selectedServer.id}/compliance-history/export`,
                 { responseType: 'blob' },
               );
               const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -37,7 +38,7 @@ export function ComplianceHistorySection({
               link.click();
               link.remove();
             } catch (error) {
-              logger.error('导出失败:', error);
+              toast.error(error instanceof Error ? error.message : '导出失败');
             }
           }}
           className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
@@ -87,7 +88,7 @@ export function ComplianceHistorySection({
         {(!complianceHistory || complianceHistory.length === 0) && (
           <div className="text-center py-12 text-text-secondary">
             <ShieldCheck className="w-12 h-12 mx-auto mb-4 opacity-50" />
-            <p>暂无合规检查历史</p>
+            <p>还没有检查记录。可以先到「合规检查」执行一次。</p>
           </div>
         )}
       </div>

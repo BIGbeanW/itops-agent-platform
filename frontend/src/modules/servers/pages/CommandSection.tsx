@@ -26,7 +26,7 @@ export function CommandSection({
   return (
     <>
       {/* 命令执行结果 */}
-      {commandResult !== null && (
+      {commandResult != null && (
         <div className="bg-surface border border-border rounded-lg p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-text-primary">命令执行结果</h3>

@@ -49,31 +49,36 @@ export function useServerActionsMutations(
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
+      const { group_id, ...rest } = data;
       const payload = {
-        ...data,
-        tags: data.tags ? data.tags.split(',').map((t: string) => t.trim()) : [],
+        ...rest,
+        tags: rest.tags ? rest.tags.split(',').map((t: string) => t.trim()) : [],
         ssh_key_id: selectedSshKeyId || undefined,
+        group_ids: group_id ? [group_id] : [],
       };
       const res = await api.post('/servers', payload);
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['servers'] });
+      queryClient.invalidateQueries({ queryKey: ['server-groups'] });
       resetForm();
       setIsModalOpen(false);
       toast.success('服务器已添加');
     },
     onError: (err: ApiError) => {
-      toast.error(err.response?.data?.message || err.response?.data?.error || '添加服务器失败');
+      toast.error(err.message || err.response?.data?.message || err.response?.data?.error || '添加服务器失败');
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
+      const { group_id, ...rest } = data;
       const payload: Record<string, unknown> = {
-        ...data,
-        tags: data.tags ? data.tags.split(',').map((t: string) => t.trim()) : undefined,
+        ...rest,
+        tags: rest.tags ? rest.tags.split(',').map((t: string) => t.trim()) : undefined,
         ssh_key_id: selectedSshKeyId || undefined,
+        group_ids: group_id ? [group_id] : [],
       };
       if (data.private_key) {
         payload.private_key = data.private_key;
@@ -85,13 +90,14 @@ export function useServerActionsMutations(
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['servers'] });
+      queryClient.invalidateQueries({ queryKey: ['server-groups'] });
       resetForm();
       setIsModalOpen(false);
       setSelectedServer(null);
       toast.success('服务器已更新');
     },
     onError: (err: ApiError) => {
-      toast.error(err.response?.data?.message || err.response?.data?.error || '更新服务器失败');
+      toast.error(err.message || err.response?.data?.message || err.response?.data?.error || '更新服务器失败');
     },
   });
 
@@ -106,7 +112,7 @@ export function useServerActionsMutations(
       toast.success('服务器已删除');
     },
     onError: (err: ApiError) => {
-      toast.error(err.response?.data?.message || err.response?.data?.error || '删除服务器失败');
+      toast.error(err.message || err.response?.data?.message || err.response?.data?.error || '删除服务器失败');
     },
   });
 
@@ -195,6 +201,10 @@ export function useServerActionsMutations(
       setIsGroupModalOpen(false);
       setGroupFormData({ name: '', description: '', parent_id: '' });
       setEditingGroup(null);
+      toast.success('分组已创建');
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : '创建分组失败');
     },
   });
 
@@ -205,9 +215,14 @@ export function useServerActionsMutations(
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['server-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['servers'] });
       setIsGroupModalOpen(false);
       setGroupFormData({ name: '', description: '', parent_id: '' });
       setEditingGroup(null);
+      toast.success('分组已更新');
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : '更新分组失败');
     },
   });
 

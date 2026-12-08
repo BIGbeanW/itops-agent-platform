@@ -26,7 +26,7 @@ interface ServerActionsState {
   setComplianceResults: (v: any) => void;
   isRunningCompliance: boolean;
   setIsRunningCompliance: (v: boolean) => void;
-  activeTab: 'servers' | 'compliance' | 'command-history' | 'compliance-history';
+  activeTab: 'servers' | 'command' | 'compliance' | 'command-history' | 'compliance-history';
   setActiveTab: (v: 'servers' | 'compliance' | 'command-history' | 'compliance-history') => void;
   showComplianceOptions: boolean;
   setShowComplianceOptions: (v: boolean) => void;
@@ -112,13 +112,14 @@ export function useServerActionsState(): ServerActionsState {
     os_type: 'linux' as 'linux' | 'windows',
     vnc_port: 5900,
     vnc_password: '',
+    group_id: '',
   });
   const [command, setCommand] = useState('');
   const [commandResult, setCommandResult] = useState<any>(null);
   const [isExecuting, setIsExecuting] = useState(false);
   const [complianceResults, setComplianceResults] = useState<any | null>(null);
   const [isRunningCompliance, setIsRunningCompliance] = useState(false);
-  const [activeTab, setActiveTab] = useState<'servers' | 'compliance' | 'command-history' | 'compliance-history'>('servers');
+  const [activeTab, setActiveTab] = useState<'servers' | 'command' | 'compliance' | 'command-history' | 'compliance-history'>('servers');
   const [showComplianceOptions, setShowComplianceOptions] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -193,6 +194,7 @@ export function useServerActionsState(): ServerActionsState {
       os_type: 'linux' as 'linux' | 'windows',
       vnc_port: 5900,
       vnc_password: '',
+      group_id: selectedGroupId || '',
     });
     setSelectedSshKeyId('');
     setSshKeySearchQuery('');

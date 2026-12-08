@@ -40,7 +40,7 @@ export function ModelFormModal({
   handleSubmit,
   isPending,
 }: ModelFormModalProps) {
-  if (addStep === 'select') {
+  if (addStep === 'select' && !editingModel) {
     return (
       <div className="bg-surface border border-border rounded-xl p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
         <h4 className="font-medium text-text-primary mb-2">选择 AI 平台</h4>

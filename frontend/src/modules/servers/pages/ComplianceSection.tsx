@@ -9,6 +9,7 @@ interface ComplianceSectionProps {
   complianceOptions: { useAI: boolean; concurrency: number };
   onComplianceOptionsChange: (fn: (prev: { useAI: boolean; concurrency: number }) => { useAI: boolean; concurrency: number }) => void;
   onRunCompliance: (server: Server) => void;
+  onStartCheck?: () => void;
 }
 
 export function ComplianceSection({
@@ -18,6 +19,7 @@ export function ComplianceSection({
   complianceOptions,
   onComplianceOptionsChange,
   onRunCompliance,
+  onStartCheck,
 }: ComplianceSectionProps) {
   return (
     <div className="bg-surface border border-border rounded-lg p-6">
@@ -163,19 +165,29 @@ export function ComplianceSection({
       ) : (
         <div className="text-center py-12 text-text-secondary">
           <ShieldCheck className="w-12 h-12 mx-auto mb-4 opacity-50" />
-          <p>点击"合规检查"按钮开始执行检查</p>
+          <p className="mb-4">还没有检查结果</p>
+          <button
+            type="button"
+            onClick={() => (onStartCheck ? onStartCheck() : onRunCompliance(selectedServer))}
+            disabled={isRunningCompliance}
+            className="inline-flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            开始检查
+          </button>
         </div>
       )}
 
-      {/* 重新检查按钮 */}
       {complianceResults && (
         <div className="mt-6 pt-6 border-t border-border flex justify-center">
           <button
-            onClick={() => onRunCompliance(selectedServer)}
-            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
+            type="button"
+            onClick={() => (onStartCheck ? onStartCheck() : onRunCompliance(selectedServer))}
+            disabled={isRunningCompliance}
+            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
             <Settings className="w-4 h-4" />
-            重新执行检查（设置选项）
+            重新执行检查
           </button>
         </div>
       )}

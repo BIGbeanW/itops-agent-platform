@@ -1,6 +1,20 @@
 import { CheckCircle2 } from 'lucide-react';
 import type { ServerGroup } from '../types';
 
+function flattenGroups(
+  groups: ServerGroup[],
+  excludeId: string | null,
+  depth = 0,
+): Array<{ id: string; label: string }> {
+  return groups.flatMap((group) => {
+    if (group.id === excludeId) return [];
+    return [
+      { id: group.id, label: `${'　'.repeat(depth)}${group.name}` },
+      ...flattenGroups(group.children || [], excludeId, depth + 1),
+    ];
+  });
+}
+
 interface ServerGroupModalProps {
   isOpen: boolean;
   editingGroup: ServerGroup | null;
@@ -54,9 +68,9 @@ export function ServerGroupModal({
               className="w-full px-4 py-2 bg-background border border-border rounded-lg focus:outline-none focus:border-primary text-text-primary"
             >
               <option value="">无 (根分组)</option>
-              {(groupsData || []).map((g) => (
+              {flattenGroups(groupsData || [], editingGroup?.id || null).map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name}
+                  {g.label}
                 </option>
               ))}
             </select>

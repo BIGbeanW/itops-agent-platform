@@ -1,10 +1,14 @@
+import { useToast } from '../../../../contexts/ToastContext';
+import api from '../../../../lib/api';
 import { useServerActions } from '../useServerActions';
 import { ServerListSection } from '../ServerListSection';
 import { ServerFormModal } from '../ServerFormModal';
 import { CommandSection } from '../CommandSection';
 import { ComplianceSection } from '../ComplianceSection';
 import { AiCommandSection } from '../AiCommandSection';
+import type { ServerGroup } from '../types';
 import { ServerToolbar } from './ServerToolbar';
+import { ServerOpsDialog, type ServerOpsTab } from './ServerOpsDialog';
 import { ServerGroupModal } from './ServerGroupModal';
 import { ServerImportSection } from './ServerImportSection';
 import { ServerDeleteConfirmModal } from './ServerDeleteConfirmModal';
@@ -13,6 +17,7 @@ import { CommandHistorySection } from './CommandHistorySection';
 import { ComplianceHistorySection } from './ComplianceHistorySection';
 
 export default function Servers() {
+  const toast = useToast();
   const actions = useServerActions();
 
   const {
@@ -21,8 +26,8 @@ export default function Servers() {
     formData, setFormData,
     command, setCommand,
     commandResult, setCommandResult,
+    complianceResults, setComplianceResults,
     isExecuting,
-    complianceResults,
     isRunningCompliance,
     activeTab, setActiveTab,
     showComplianceOptions, setShowComplianceOptions,
@@ -77,8 +82,38 @@ export default function Servers() {
     navigate, queryClient,
   } = actions;
 
-  const showCommandSection =
-    selectedServer && (activeTab === 'servers' || activeTab === 'compliance');
+  const opsTab: ServerOpsTab | null =
+    activeTab === 'command' ||
+    activeTab === 'compliance' ||
+    activeTab === 'command-history' ||
+    activeTab === 'compliance-history'
+      ? activeTab
+      : null;
+
+  const closeOpsDialog = () => setActiveTab('servers');
+
+  const handleEditGroup = (group: ServerGroup) => {
+    setEditingGroup(group);
+    setGroupFormData({
+      name: group.name,
+      description: group.description || '',
+      parent_id: group.parent_id || '',
+    });
+    setIsGroupModalOpen(true);
+  };
+
+  const handleDeleteGroup = async (group: ServerGroup) => {
+    if (!window.confirm(`确定删除分组「${group.name}」？`)) return;
+    try {
+      await api.delete(`/server-groups/${group.id}`);
+      queryClient.invalidateQueries({ queryKey: ['server-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['servers'] });
+      if (selectedGroupId === group.id) setSelectedGroupId(null);
+      toast.success('分组已删除');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除分组失败');
+    }
+  };
 
   return (
     <div className="h-full overflow-auto p-6">
@@ -88,63 +123,77 @@ export default function Servers() {
           resetForm={resetForm}
           setSelectedServer={setSelectedServer}
           setIsModalOpen={setIsModalOpen}
-          selectedServer={selectedServer}
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
         />
 
-        {/* Tab 内容 */}
-        {activeTab === 'servers' && (
-          <>
-            <ServerListSection
-              servers={servers || []}
-              isLoading={isLoading}
-              groupsData={groupsData}
-              allTags={allTags}
-              filteredServers={filteredServers}
-              selectedTag={selectedTag}
-              onSelectTag={setSelectedTag}
-              selectedGroupId={selectedGroupId}
-              onSelectGroupId={setSelectedGroupId}
-              showGroups={showGroups}
-              onToggleGroups={() => setShowGroups(!showGroups)}
-              isCollecting={isCollecting}
-              isCollectingMetrics={isCollectingMetrics}
-              onCollectAll={handleCollectAll}
-              onCollectAllMetrics={handleCollectAllMetrics}
-              onOpenImport={() => {
-                setIsImportModalOpen(true);
-                setImportData('');
-              }}
-              onOpenGroupModal={() => {
-                setEditingGroup(null);
-                setGroupFormData({ name: '', description: '', parent_id: '' });
-                setIsGroupModalOpen(true);
-              }}
-              onTestConnection={handleTestConnection}
-              onCollectInfo={handleCollectInfo}
-              onCollectMetrics={handleCollectMetrics}
-              onEdit={handleEdit}
-              onDelete={(id, name) => {
-                setPendingDeleteServer({ id, name });
-                setIsDeleteConfirmOpen(true);
-              }}
-              onOpenAiCommand={openAiCommandForServer}
-              onSelectForCommand={(server) => {
-                setSelectedServer(server);
-                setCommandResult(null);
-              }}
-              onRunCompliance={handleRunCompliance}
-              onViewCommandHistory={(server) => {
-                setSelectedServer(server);
-                setActiveTab('command-history');
-              }}
-              onViewComplianceHistory={(server) => {
-                setSelectedServer(server);
-                setActiveTab('compliance-history');
-              }}
-            />
-            {showCommandSection && (
+        <ServerListSection
+          servers={servers || []}
+          isLoading={isLoading}
+          groupsData={groupsData}
+          allTags={allTags}
+          filteredServers={filteredServers}
+          selectedTag={selectedTag}
+          onSelectTag={setSelectedTag}
+          selectedGroupId={selectedGroupId}
+          onSelectGroupId={setSelectedGroupId}
+          showGroups={showGroups}
+          onToggleGroups={() => setShowGroups(!showGroups)}
+          isCollecting={isCollecting}
+          isCollectingMetrics={isCollectingMetrics}
+          onCollectAll={handleCollectAll}
+          onCollectAllMetrics={handleCollectAllMetrics}
+          onOpenImport={() => {
+            setIsImportModalOpen(true);
+            setImportData('');
+          }}
+          onOpenGroupModal={() => {
+            setEditingGroup(null);
+            setGroupFormData({ name: '', description: '', parent_id: '' });
+            setIsGroupModalOpen(true);
+          }}
+          onEditGroup={handleEditGroup}
+          onDeleteGroup={handleDeleteGroup}
+          onTestConnection={handleTestConnection}
+          onCollectInfo={handleCollectInfo}
+          onCollectMetrics={handleCollectMetrics}
+          onEdit={handleEdit}
+          onDelete={(id, name) => {
+            setPendingDeleteServer({ id, name });
+            setIsDeleteConfirmOpen(true);
+          }}
+          onOpenAiCommand={openAiCommandForServer}
+          onSelectForCommand={(server) => {
+            setSelectedServer(server);
+            setCommandResult(null);
+            setCommand('');
+            setActiveTab('command');
+          }}
+          onRunCompliance={(server) => {
+            setSelectedServer(server);
+            setComplianceResults(null);
+            setActiveTab('compliance');
+          }}
+          onViewCommandHistory={(server) => {
+            setSelectedServer(server);
+            setCommandResult(null);
+            setComplianceResults(null);
+            setActiveTab('command-history');
+          }}
+          onViewComplianceHistory={(server) => {
+            setSelectedServer(server);
+            setCommandResult(null);
+            setComplianceResults(null);
+            setActiveTab('compliance-history');
+          }}
+        />
+
+        {opsTab && selectedServer && (
+          <ServerOpsDialog
+            server={selectedServer}
+            activeTab={opsTab}
+            onTabChange={setActiveTab}
+            onClose={closeOpsDialog}
+          >
+            {opsTab === 'command' && (
               <CommandSection
                 selectedServer={selectedServer}
                 command={command}
@@ -155,32 +204,30 @@ export default function Servers() {
                 onExecute={handleExecuteCommand}
               />
             )}
-          </>
-        )}
-
-        {activeTab === 'compliance' && selectedServer && (
-          <ComplianceSection
-            selectedServer={selectedServer}
-            isRunningCompliance={isRunningCompliance}
-            complianceResults={complianceResults}
-            complianceOptions={complianceOptions}
-            onComplianceOptionsChange={setComplianceOptions as unknown as (fn: (prev: { useAI: boolean; concurrency: number }) => { useAI: boolean; concurrency: number }) => void}
-            onRunCompliance={handleRunCompliance}
-          />
-        )}
-
-        {activeTab === 'command-history' && selectedServer && (
-          <CommandHistorySection
-            selectedServer={selectedServer}
-            commandHistory={commandHistory}
-          />
-        )}
-
-        {activeTab === 'compliance-history' && selectedServer && (
-          <ComplianceHistorySection
-            selectedServer={selectedServer}
-            complianceHistory={complianceHistory}
-          />
+            {opsTab === 'compliance' && (
+              <ComplianceSection
+                selectedServer={selectedServer}
+                isRunningCompliance={isRunningCompliance}
+                complianceResults={complianceResults}
+                complianceOptions={complianceOptions}
+                onComplianceOptionsChange={setComplianceOptions as unknown as (fn: (prev: { useAI: boolean; concurrency: number }) => { useAI: boolean; concurrency: number }) => void}
+                onRunCompliance={handleRunCompliance}
+                onStartCheck={startComplianceCheck}
+              />
+            )}
+            {opsTab === 'command-history' && (
+              <CommandHistorySection
+                selectedServer={selectedServer}
+                commandHistory={commandHistory}
+              />
+            )}
+            {opsTab === 'compliance-history' && (
+              <ComplianceHistorySection
+                selectedServer={selectedServer}
+                complianceHistory={complianceHistory}
+              />
+            )}
+          </ServerOpsDialog>
         )}
 
         {/* ========== Modals ========== */}
@@ -219,6 +266,7 @@ export default function Servers() {
           selectedSshKeyId={selectedSshKeyId}
           onSelectedSshKeyIdChange={setSelectedSshKeyId}
           navigate={navigate}
+          groupsData={groupsData}
         />
 
         <ServerImportSection

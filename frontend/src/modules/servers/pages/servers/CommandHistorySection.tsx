@@ -1,7 +1,7 @@
 import { Terminal, History } from 'lucide-react';
 import clsx from 'clsx';
-import { logger } from '@/lib/logger';
 import api from '../../../../lib/api';
+import { useToast } from '../../../../contexts/ToastContext';
 import type { Server as ServerType, CommandHistoryItem } from '../types';
 
 interface CommandHistorySectionProps {
@@ -13,6 +13,7 @@ export function CommandHistorySection({
   selectedServer,
   commandHistory,
 }: CommandHistorySectionProps) {
+  const toast = useToast();
   return (
     <div className="bg-surface border border-border rounded-lg p-6">
       <div className="flex items-center justify-between mb-6">
@@ -21,7 +22,7 @@ export function CommandHistorySection({
           onClick={async () => {
             try {
               const response = await api.get(
-                `/api/servers/${selectedServer.id}/command-history/export`,
+                `/servers/${selectedServer.id}/command-history/export`,
                 { responseType: 'blob' },
               );
               const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -32,7 +33,7 @@ export function CommandHistorySection({
               link.click();
               link.remove();
             } catch (error) {
-              logger.error('导出失败:', error);
+              toast.error(error instanceof Error ? error.message : '导出失败');
             }
           }}
           className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
@@ -92,7 +93,7 @@ export function CommandHistorySection({
         {(!commandHistory || commandHistory.length === 0) && (
           <div className="text-center py-12 text-text-secondary">
             <History className="w-12 h-12 mx-auto mb-4 opacity-50" />
-            <p>暂无命令历史</p>
+            <p>还没有命令记录。可以先到「执行命令」运行一条命令。</p>
           </div>
         )}
       </div>

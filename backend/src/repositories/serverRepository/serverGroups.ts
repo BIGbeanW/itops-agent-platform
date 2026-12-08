@@ -54,7 +54,7 @@ export const groupsRepo = {
     `).run(input.id, input.name, input.description ?? null, input.parent_id ?? null, input.sort_order || 0);
   },
 
-  /** 更新分组（COALESCE 部分更新） */
+  /** 更新分组。parent_id 直接赋值，传入 null 可以清空父分组 */
   update(id: string, input: {
     name?: string;
     description?: string | null;
@@ -65,7 +65,7 @@ export const groupsRepo = {
       UPDATE server_groups
       SET name = COALESCE(?, name),
           description = COALESCE(?, description),
-          parent_id = COALESCE(?, parent_id),
+          parent_id = ?,
           sort_order = COALESCE(?, sort_order),
           updated_at = datetime('now','localtime')
       WHERE id = ?
@@ -103,6 +103,17 @@ export const groupsRepo = {
   /** 删除映射 */
   removeMapping(serverId: string, groupId: string): void {
     db.prepare('DELETE FROM server_group_mapping WHERE server_id = ? AND group_id = ?').run(serverId, groupId);
+  },
+
+  /** 用给定分组整体替换某台服务器的分组关系。空数组表示清空 */
+  replaceMappings(serverId: string, groupIds: string[]): void {
+    const remove = db.prepare('DELETE FROM server_group_mapping WHERE server_id = ?');
+    const insert = db.prepare('INSERT OR IGNORE INTO server_group_mapping (server_id, group_id) VALUES (?, ?)');
+    const run = db.transaction((ids: string[]) => {
+      remove.run(serverId);
+      for (const groupId of ids) insert.run(serverId, groupId);
+    });
+    run(groupIds);
   },
 
   /** 列出服务器所属的分组 */

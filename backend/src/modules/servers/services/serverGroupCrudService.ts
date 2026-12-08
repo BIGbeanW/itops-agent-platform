@@ -100,7 +100,7 @@ export const serverGroupCrudService = {
     serverRepository.groups.update(id, {
       name: input.name,
       description: input.description !== undefined ? input.description : null,
-      parent_id: input.parent_id !== undefined ? input.parent_id : null,
+      parent_id: input.parent_id !== undefined ? input.parent_id : (group.parent_id ?? null),
       sort_order: input.sort_order,
     });
     logger.info(`Server group updated: ${id}`);
