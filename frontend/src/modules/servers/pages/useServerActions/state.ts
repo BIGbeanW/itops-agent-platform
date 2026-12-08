@@ -27,7 +27,7 @@ interface ServerActionsState {
   isRunningCompliance: boolean;
   setIsRunningCompliance: (v: boolean) => void;
   activeTab: 'servers' | 'command' | 'compliance' | 'command-history' | 'compliance-history';
-  setActiveTab: (v: 'servers' | 'compliance' | 'command-history' | 'compliance-history') => void;
+  setActiveTab: (v: 'servers' | 'command' | 'compliance' | 'command-history' | 'compliance-history') => void;
   showComplianceOptions: boolean;
   setShowComplianceOptions: (v: boolean) => void;
   selectedTag: string | null;
