@@ -52,8 +52,8 @@ ${metrics.data ? `
 - CPU 使用率: ${metrics.data.cpu_usage}%
 - 内存使用率: ${metrics.data.memory_usage}% (${metrics.data.memory_used_gb}/${metrics.data.memory_total_gb} GB)
 - 磁盘使用率: ${metrics.data.disk_usage}% (${metrics.data.disk_used_gb}/${metrics.data.disk_total_gb} GB)
-- 网络入: ${metrics.data.network_in_mbps} mbps
-- 网络出: ${metrics.data.network_out_mbps} mbps
+- 网络入: ${metrics.data.network_in_mbps} MB/s
+- 网络出: ${metrics.data.network_out_mbps} MB/s
 - 负载: ${metrics.data.load_1min}/${metrics.data.load_5min}/${metrics.data.load_15min}
 - 运行时间: ${metrics.data.uptime_seconds} 秒
 ` : ''}

@@ -6,6 +6,7 @@ import TrendCharts from '../../../modules/monitor/components/TrendCharts';
 import clsx from 'clsx';
 import api from '../../../lib/api';
 import { safeFormatDistance } from '../../../lib/date';
+import BackToAlerts from '../../../shared/components/BackToAlerts';
 
 interface RawInspectionData {
   alert_id?: string;
@@ -26,29 +27,55 @@ interface InspectionItem {
   raw?: RawInspectionData;
 }
 
+interface InspectionLinkage {
+  alertId: string | null;
+  deviceId: string | null;
+  deviceName: string | null;
+  linked: boolean;
+}
+
 interface DashboardLinkage {
   remediations?: { total?: number };
   [key: string]: unknown;
 }
 
+function unwrapInspectionPayload(data: unknown): { items: InspectionItem[]; linkage: InspectionLinkage | null } {
+  if (Array.isArray(data)) {
+    return { items: data as InspectionItem[], linkage: null };
+  }
+  if (data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)) {
+    const body = data as { items: InspectionItem[]; linkage?: InspectionLinkage };
+    return { items: body.items, linkage: body.linkage ?? null };
+  }
+  return { items: [], linkage: null };
+}
+
 export default function InspectionCenter() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [search, setSearch] = useState(searchParams.get('alertId') || searchParams.get('deviceId') || '');
+  const alertId = searchParams.get('alertId') || '';
+  const deviceId = searchParams.get('deviceId') || '';
+  const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'inspection' | 'analysis'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'network_device' | 'server'>('all');
   const [showTrends, setShowTrends] = useState(false);
 
-  const { data: items = [], isLoading } = useQuery({
-    queryKey: ['inspection-center', filter, typeFilter],
+  const { data: payload, isLoading } = useQuery({
+    queryKey: ['inspection-center', alertId, deviceId],
     queryFn: async () => {
       const params: Record<string, string> = { limit: '200' };
-      if (searchParams.get('deviceId')) params.deviceId = searchParams.get('deviceId')!;
+      if (deviceId) params.deviceId = deviceId;
+      if (alertId) params.alertId = alertId;
       const { data } = await api.get('/inspection-center', { params });
-      return (data || []) as InspectionItem[];
+      return unwrapInspectionPayload(data);
     },
     refetchInterval: 30000,
   });
+
+  const items = payload?.items ?? [];
+  const linkage = payload?.linkage ?? null;
+  const alertScoped = Boolean(alertId);
+  const alertUnlinked = alertScoped && linkage?.linked === false;
 
   const { data: counts } = useQuery({
     queryKey: ['dashboard-linkage'],
@@ -100,6 +127,7 @@ export default function InspectionCenter() {
   return (
     <div className="h-full overflow-auto p-6">
       <div className="space-y-6">
+        <BackToAlerts />
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -108,12 +136,28 @@ export default function InspectionCenter() {
               巡检中心
             </h1>
             <p className="text-sm text-text-secondary mt-1">
-              统一查看所有设备的巡检结果与 AI 分析记录
+              {alertScoped && isLoading && !linkage
+                ? '正在查找这条告警关联的设备…'
+                : alertUnlinked
+                  ? '这条告警没有关联设备，没有对应的巡检记录'
+                  : alertScoped && linkage?.linked
+                    ? `以下为关联设备${linkage.deviceName ? `「${linkage.deviceName}」` : ''}的巡检与 AI 分析记录`
+                    : '统一查看所有设备的巡检结果与 AI 分析记录'}
             </p>
           </div>
         </div>
 
+        {alertUnlinked && (
+          <div className="bg-surface/60 border border-border rounded-lg p-6 text-sm text-text-secondary leading-6">
+            <p className="text-text-primary font-medium mb-2">巡检没有和这条告警直接关联</p>
+            <p>
+              巡检按设备保存。告警标题或内容匹配到服务器、网络设备后，这里才会列出该设备的巡检记录。当前这条告警没有匹配到设备。
+            </p>
+          </div>
+        )}
+
         {/* Stats */}
+        {!alertUnlinked && (
         <div className="grid grid-cols-4 gap-4">
           <div className="bg-surface/60 border border-border rounded-lg p-4">
             <div className="flex items-center gap-2">
@@ -144,8 +188,10 @@ export default function InspectionCenter() {
             <p className="text-xs text-text-secondary mt-1">修复执行</p>
           </div>
         </div>
+        )}
 
         {/* Filters */}
+        {!alertUnlinked && (
         <div className="flex items-center gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
@@ -211,22 +257,23 @@ export default function InspectionCenter() {
           </div>
           )}
         </div>
+        )}
 
         {/* Show TrendCharts when active */}
-        {showTrends && (
+        {!alertUnlinked && showTrends && (
           <div className="bg-surface rounded-xl border border-border p-5">
             <TrendCharts />
           </div>
         )}
 
         {/* Items */}
-        {!showTrends && (
+        {!alertUnlinked && !showTrends && (
           isLoading ? <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-text-secondary" />
           </div>
         : filtered.length === 0 ? <div className="flex flex-col items-center justify-center py-20 text-text-secondary">
             <Activity className="w-12 h-12 mb-3 opacity-30" />
-            <p className="text-sm">暂无记录</p>
+            <p className="text-sm">{alertScoped ? '关联设备暂无巡检记录' : '暂无记录'}</p>
           </div>
         : <div className="space-y-1">
             {filtered.map(item => (

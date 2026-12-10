@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../../lib/api';
+import BackToAlerts from '../../../shared/components/BackToAlerts';
 import {
   CheckCircle,
   XCircle,
@@ -179,6 +180,7 @@ export default function RemediationExecutions() {
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-1 overflow-auto p-6">
         <div className="mb-6">
+          <BackToAlerts />
           <h2 className="text-2xl font-bold text-text-primary mb-1">修复执行记录</h2>
           <p className="text-text-secondary text-sm">查看所有自动修复策略的执行历史和结果</p>
         </div>

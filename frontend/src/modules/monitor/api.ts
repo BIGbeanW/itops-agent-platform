@@ -320,7 +320,8 @@ export const monitorApi = {
   ): Promise<ServerMetricsData> {
     let url = '/dashboard/server-metrics';
     if (serverId === 'auto') {
-      url += '?autoSelectLocal=1';
+      const hint = typeof window !== 'undefined' ? window.location.hostname : '';
+      url += `?autoSelectLocal=1${hint ? `&localHint=${encodeURIComponent(hint)}` : ''}`;
     } else if (serverId !== '__all__') {
       url += `?serverId=${encodeURIComponent(serverId)}`;
     }

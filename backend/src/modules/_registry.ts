@@ -31,7 +31,7 @@ import linkageRoutes from './linkage/routes';
 import monitorRoutes from './monitor/routes';
 import networkRoutes, { networkDiscoveryRouter } from './network/routes';
 import serverRoutes from './servers/routes';
-import settingsRoutes from './settings/routes';
+import settingsRoutes, { brandingPublicRoutes } from './settings/routes';
 import scriptsRoutes from './scripts/routes';
 import toolLinksRoutes from './tool-links/routes';
 import workflowRoutes from './workflow/routes';
@@ -53,6 +53,7 @@ interface ModuleConfig {
 const modules: ModuleConfig[] = [
   // === 公开路由：auth + webhook ===
   { path: '/api/v1/auth', router: authOnlyRouter, options: { public: true } },
+  { path: '/api/v1', router: brandingPublicRoutes, options: { public: true } },
   { path: '/api/v1/webhooks', router: webhookRouter, options: { webhook: true } },
 
   // === 受保护路由（需要认证） ===

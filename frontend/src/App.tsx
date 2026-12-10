@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, Suspense, isValidElement } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import { AuthProvider } from './contexts/AuthContext';
+import { BrandProvider } from './contexts/BrandContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import ErrorBoundary from './shared/components/ErrorBoundary';
@@ -72,6 +73,7 @@ function App() {
           <AuthProvider>
             <ToastProvider>
               <QueryClientProvider client={queryClient}>
+                <BrandProvider>
                 <BrowserRouter>
                 <Routes>
                   {/* 公开路由 */}
@@ -105,6 +107,7 @@ function App() {
                   <Route path="*" element={<SuspenseRoute><NotFound /></SuspenseRoute>} />
                 </Routes>
               </BrowserRouter>
+                </BrandProvider>
             </QueryClientProvider>
           </ToastProvider>
         </AuthProvider>

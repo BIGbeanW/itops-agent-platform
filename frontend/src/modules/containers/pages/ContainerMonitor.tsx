@@ -3,7 +3,7 @@ import { Table, Button, Tag, Card, Row, Col, Drawer, Descriptions, Progress, mes
 import { Play, Square, Eye, Activity, RefreshCw } from 'lucide-react';
 import api from '../../../lib/api';
 import type { Socket } from 'socket.io-client';
-import io from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { useAuth } from '../../../contexts/AuthContext';
 
 interface ContainerStats {
@@ -21,8 +21,17 @@ interface Container {
   name: string;
   image: string;
   status: string;
+  state?: string;
   host?: string;
   container_id?: string;
+}
+
+function containerState(record: Container): string {
+  const state = (record.state || '').toLowerCase();
+  if (state) return state;
+  const status = (record.status || '').toLowerCase();
+  if (status === 'running' || status.startsWith('up')) return 'running';
+  return status;
 }
 
 interface ClusterSnapshot {
@@ -71,11 +80,18 @@ export default function ContainerMonitor() {
     setLoading(true);
     try {
       const [containerRes, snapRes] = await Promise.all([
-        api.get('/containers'),
+        api.get('/containers', { params: { page: 1, pageSize: 500 } }),
         api.get('/docker-monitor/cluster-snapshot'),
       ]);
-      setData((containerRes.data?.data ?? containerRes.data) || []);
-      setClusterStats((snapRes.data?.data ?? snapRes.data) || {
+      const list = containerRes.data;
+      const items = Array.isArray(list)
+        ? list
+        : Array.isArray(list?.items)
+          ? list.items
+          : [];
+      setData(items);
+      const snap = snapRes.data;
+      setClusterStats((snap?.totalContainers !== undefined ? snap : snap?.data) || {
         totalContainers: 0, runningContainers: 0, totalCpuPercent: '0',
         totalMemoryUsage: 0, totalMemoryLimit: 0, totalMemoryPercent: '0',
       });
@@ -155,9 +171,10 @@ export default function ContainerMonitor() {
       dataIndex: 'status',
       key: 'status',
       width: 100,
-      render: (status: string) => (
-        <Tag color={statusColors[status] || 'default'}>{status}</Tag>
-      ),
+      render: (_status: string, record: Container) => {
+        const state = containerState(record);
+        return <Tag color={statusColors[state] || 'default'}>{state || record.status}</Tag>;
+      },
     },
     {
       title: 'CPU',
@@ -238,7 +255,7 @@ export default function ContainerMonitor() {
                 ghost
                 icon={<Play className="w-3 h-3" />}
                 onClick={() => toggleMonitor(record.id, true)}
-                disabled={record.status !== 'running'}
+                disabled={containerState(record) !== 'running'}
               >
                 开始监控
               </Button>
@@ -388,7 +405,7 @@ export default function ContainerMonitor() {
             <Descriptions title="基本信息" column={2} bordered size="small">
               <Descriptions.Item label="容器名">{detailItem.name}</Descriptions.Item>
               <Descriptions.Item label="状态">
-                <Tag color={statusColors[detailItem.status] || 'default'}>{detailItem.status}</Tag>
+                <Tag color={statusColors[containerState(detailItem)] || 'default'}>{containerState(detailItem) || detailItem.status}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label="镜像" span={2}>{detailItem.image}</Descriptions.Item>
               <Descriptions.Item label="容器ID" span={2}>

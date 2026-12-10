@@ -9,12 +9,16 @@
  *
  * 拆分原则遵循 architecture.md §3.4.1 + 第 3 条「向后兼容的 import 路径」
  */
-import { Cpu, MemoryStick, HardDrive, Wifi, AlertCircle, Play, ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import { Cpu, MemoryStick, HardDrive, Wifi, AlertCircle, Play } from 'lucide-react';
 import AnimatedLineChart from '../../components/AnimatedLineChart';
+import { formatThroughput } from './rateUnit';
+import ServerScopePicker, { type ScopeGroup, type ScopeServer } from './ServerScopePicker';
 
 export interface BigScreenLeftColumnProps {
   selectedServerId: string;
   setSelectedServerId: (id: string) => void;
+  serverGroups?: ScopeGroup[];
   aggregatedMetrics: {
     cpu: number | null | undefined;
     memory: number | null | undefined;
@@ -44,6 +48,13 @@ export interface BigScreenLeftColumnProps {
     | null
     | undefined;
   onNavigate: (path: string) => void;
+  /** resources：仅随服务器切换的资源卡；overview：平台级趋势和修复；all：两者纵向叠在一起 */
+  mode?: 'all' | 'resources' | 'overview';
+  showPicker?: boolean;
+  /** overview 下只渲染其中一块，便于按行排布 */
+  section?: 'all' | 'alert' | 'task' | 'remediation';
+  /** 资源指标卡列数。左侧栏用 2 列，避免四张卡挤在一起 */
+  resourceColumns?: 2 | 4;
 }
 
 interface MetricConfig {
@@ -80,15 +91,24 @@ const STATUS_TEXT_MAP: Record<string, string> = {
 export default function BigScreenLeftColumn({
   selectedServerId,
   setSelectedServerId,
+  serverGroups = [],
   aggregatedMetrics,
   serverMetricsData,
   alertTrendData,
   taskTrendData,
   remediationStats,
   onNavigate,
+  mode = 'all',
+  showPicker = true,
+  section = 'all',
+  resourceColumns = 4,
 }: BigScreenLeftColumnProps) {
-  const servers = serverMetricsData?.available_servers || [];
-  const local = servers.find((s) => s.is_local);
+  const servers: ScopeServer[] = serverMetricsData?.available_servers || [];
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const hasNetwork = aggregatedMetrics.networkIn != null || aggregatedMetrics.networkOut != null;
+  const networkRate = formatThroughput(
+    (aggregatedMetrics.networkIn ?? 0) + (aggregatedMetrics.networkOut ?? 0),
+  );
 
   const metricConfigs: MetricConfig[] = [
     {
@@ -117,15 +137,22 @@ export default function BigScreenLeftColumn({
     },
     {
       label: '网络',
-      fullLabel: '网络流量',
-      value: (aggregatedMetrics.networkIn ?? 0) + (aggregatedMetrics.networkOut ?? 0),
-      unit: 'MB/s',
+      fullLabel: '网络吞吐（入+出）',
+      value: hasNetwork ? networkRate.value : null,
+      unit: networkRate.unit,
       Icon: Wifi,
       bar: 'bg-emerald-400',
       valColor: 'text-emerald-300',
       iconBg: 'bg-emerald-500/15',
       iconColor: 'text-emerald-400',
-      fmt: (v: number) => v.toFixed(1),
+      fmt: (v: number) =>
+        networkRate.unit === 'KB/s'
+          ? v >= 100
+            ? v.toFixed(0)
+            : v.toFixed(1)
+          : v >= 10
+            ? v.toFixed(1)
+            : v.toFixed(2),
     },
     {
       label: '磁盘',
@@ -141,56 +168,46 @@ export default function BigScreenLeftColumn({
     },
   ];
 
-  return (
-    <div className="col-span-3 flex flex-col gap-4">
-      {/* 系统资源监控 */}
-      <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-border">
-        <h2 className="text-lg font-semibold text-text-primary mb-4 flex items-center justify-between">
+  const resources = (
+      <div className={`bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-border ${scopeOpen ? 'relative z-30' : ''}`}>
+        <h2 className="text-lg font-semibold text-text-primary mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
             系统资源监控
           </div>
-          <div className="flex items-center gap-2">
-            {/* 服务器选择下拉框 */}
-            <div className="relative">
-              <select
-                value={selectedServerId}
-                onChange={(e) => setSelectedServerId(e.target.value)}
-                className="appearance-none bg-slate-900/60 border border-border rounded-md pl-2 pr-7 py-1 text-xs text-text-primary hover:border-blue-500/40 focus:outline-none focus:border-blue-500/60 cursor-pointer max-w-[180px]"
-                title="选择要监控的服务器"
-              >
-                <option value="auto">{local ? `本机（${local.name}）` : '本机（自动检测）'}</option>
-                {servers.length > 1 && <option value="__all__">所有服务器（聚合）</option>}
-                {servers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.is_local ? ' ★' : ''}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-text-tertiary absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-            {serverMetricsData?.has_real_data ? (
-              <span className="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400 border border-green-500/30">
-                实时数据
-              </span>
-            ) : (
-              <span
-                className="text-xs px-2 py-0.5 rounded bg-slate-700/50 text-text-secondary border border-slate-600/30"
-                title="该服务器暂无采集数据"
-              >
-                {selectedServerId === '__all__' ? '聚合数据' : '暂无数据'}
-              </span>
-            )}
-          </div>
+          {serverMetricsData?.has_real_data ? (
+            <span className="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400 border border-green-500/30">
+              实时数据
+            </span>
+          ) : (
+            <span
+              className="text-xs px-2 py-0.5 rounded bg-slate-700/50 text-text-secondary border border-slate-600/30"
+              title="该服务器暂无采集数据"
+            >
+              {selectedServerId === '__all__' ? '聚合数据' : '暂无数据'}
+            </span>
+          )}
         </h2>
+        {showPicker && (
+          <ServerScopePicker
+            selectedId={selectedServerId}
+            onSelect={setSelectedServerId}
+            servers={servers}
+            groups={serverGroups}
+            onOpenChange={setScopeOpen}
+          />
+        )}
 
         {/* 4 张并排指标卡 */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className={resourceColumns === 2 ? 'grid grid-cols-2 gap-3' : 'grid grid-cols-4 gap-2'}>
           {metricConfigs.map((m) => {
             const pct = m.value ?? 0;
-            const isPct = m.unit === '%';
-            const widthPct = isPct ? Math.min(pct, 100) : Math.min(pct * 10, 100);
+            const widthPct =
+              m.unit === '%'
+                ? Math.min(pct, 100)
+                : m.unit === 'KB/s'
+                  ? Math.min((pct / 1024) * 100, 100)
+                  : Math.min((pct / 10) * 100, 100);
             return (
               <div
                 key={m.label}
@@ -209,7 +226,7 @@ export default function BigScreenLeftColumn({
                 </div>
                 <div className="flex items-baseline gap-1 leading-none">
                   <span
-                    className={`text-lg font-bold font-mono tabular-nums ${m.valColor} whitespace-nowrap`}
+                    className={`${resourceColumns === 2 ? 'text-2xl' : 'text-lg'} font-bold font-mono tabular-nums ${m.valColor} whitespace-nowrap`}
                   >
                     {m.value !== null && m.value !== undefined && Number.isFinite(m.value)
                       ? m.fmt(m.value)
@@ -230,38 +247,41 @@ export default function BigScreenLeftColumn({
           })}
         </div>
       </div>
+  );
 
-      {/* 告警趋势 (24h) */}
+  const alertPanel = (
       <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-4 border border-border">
         <h2 className="text-base font-semibold text-text-primary mb-2 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-red-400" />
           告警趋势 (24h)
         </h2>
         {alertTrendData.length > 0 ? (
-          <AnimatedLineChart data={alertTrendData} color="#ef4444" height={100} />
+          <AnimatedLineChart data={alertTrendData} color="#ef4444" height={140} />
         ) : (
-          <div className="flex items-center justify-center h-[100px] text-slate-500 text-sm">
+          <div className="flex items-center justify-center h-[140px] text-slate-500 text-sm">
             暂无告警数据
           </div>
         )}
       </div>
+  );
 
-      {/* 任务趋势 (24h) */}
+  const taskPanel = (
       <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-4 border border-border">
         <h2 className="text-base font-semibold text-text-primary mb-2 flex items-center gap-2">
           <Play className="w-4 h-4 text-green-400" />
           任务趋势 (24h)
         </h2>
         {taskTrendData.length > 0 ? (
-          <AnimatedLineChart data={taskTrendData} color="#22c55e" height={100} />
+          <AnimatedLineChart data={taskTrendData} color="#22c55e" height={140} />
         ) : (
-          <div className="flex items-center justify-center h-[100px] text-slate-500 text-sm">
+          <div className="flex items-center justify-center h-[140px] text-slate-500 text-sm">
             暂无任务数据
           </div>
         )}
       </div>
+  );
 
-      {/* 自动修复统计 */}
+  const remediationPanel = (
       <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-4 border border-border">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-base font-semibold text-text-primary flex items-center gap-2">
@@ -330,6 +350,29 @@ export default function BigScreenLeftColumn({
           )}
         </div>
       </div>
+  );
+
+  if (mode !== 'resources' && section === 'alert') return alertPanel;
+  if (mode !== 'resources' && section === 'task') return taskPanel;
+  if (mode !== 'resources' && section === 'remediation') return remediationPanel;
+
+  const wrap =
+    mode === 'overview'
+      ? 'col-span-4 flex flex-col gap-4'
+      : mode === 'resources'
+        ? 'flex flex-col gap-4'
+        : 'col-span-3 flex flex-col gap-4';
+
+  return (
+    <div className={wrap}>
+      {mode !== 'overview' && resources}
+      {mode !== 'resources' && (
+        <>
+          {alertPanel}
+          {taskPanel}
+          {remediationPanel}
+        </>
+      )}
     </div>
   );
 }

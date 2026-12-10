@@ -3,13 +3,20 @@ import { Select, Button, Switch, Input, Space, message, Tooltip, InputNumber } f
 import { Play, Square, Search, Download, Trash2, ArrowDown } from 'lucide-react';
 import api from '../../../lib/api';
 import type { Socket } from 'socket.io-client';
-import io from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { useAuth } from '../../../contexts/AuthContext';
 
 interface Container {
   id: string;
   name: string;
-  status: string;
+  status?: string;
+  state?: string;
+}
+
+function isRunning(container: Container): boolean {
+  const state = (container.state || '').toLowerCase();
+  const status = (container.status || '').toLowerCase();
+  return state === 'running' || status === 'running' || status.startsWith('up');
 }
 
 interface LogEntry {
@@ -55,8 +62,15 @@ export default function ContainerLogs() {
   const fetchContainers = useCallback(async () => {
     setLoadingContainers(true);
     try {
-      const { data } = await api.get('/containers');
-      setContainers(data || []);
+      const { data } = await api.get('/containers', {
+        params: { page: 1, pageSize: 500, status: 'running' },
+      });
+      const items = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : [];
+      setContainers(items);
     } catch {
       message.error('加载容器列表失败');
     } finally {
@@ -84,7 +98,8 @@ export default function ContainerLogs() {
     socketRef.current?.emit('container:log:subscribe', {
       containerId: selectedContainer,
       tail: tailLines,
-      roomId,
+    }, (result?: { roomId?: string }) => {
+      if (result?.roomId) roomIdRef.current = result.roomId;
     });
     setIsStreaming(true);
     setLogs([]);
@@ -150,7 +165,7 @@ export default function ContainerLogs() {
   };
 
   const containerOptions = containers
-    .filter(c => c.status === 'running')
+    .filter(isRunning)
     .map(c => ({ label: c.name, value: c.id }));
 
   return (

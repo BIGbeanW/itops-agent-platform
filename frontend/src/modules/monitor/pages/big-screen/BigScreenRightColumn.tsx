@@ -8,6 +8,7 @@
  *
  * 拆分原则遵循 architecture.md §3.4.1 + 第 3 条「向后兼容的 import 路径」
  */
+import { useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { logger } from '@/lib/logger';
 import AnimatedBarChart from '../../components/AnimatedBarChart';
@@ -43,6 +44,8 @@ export interface BigScreenRightColumnProps {
     | undefined;
   taskDistData: Array<{ label: string; value: number; color: string }>;
   onNavigate: (path: string) => void;
+  /** all：三块叠在一列；其余只渲染一块，方便按行排布 */
+  section?: 'all' | 'alerts' | 'agents' | 'tasks';
 }
 
 export default function BigScreenRightColumn({
@@ -52,14 +55,17 @@ export default function BigScreenRightColumn({
   agentStats,
   taskDistData,
   onNavigate,
+  section = 'all',
 }: BigScreenRightColumnProps) {
   const overall = agentStats?.overall;
-  const agentList = agentStats?.agents.slice(0, 6) ?? [];
+  const agentList = agentStats?.agents ?? [];
   const visibleAlerts = alerts?.slice(0, 6) ?? [];
+  const [agentsOpen, setAgentsOpen] = useState(false);
+  const show = (name: 'alerts' | 'agents' | 'tasks') => section === 'all' || section === name;
 
   return (
-    <div className="col-span-3 flex flex-col gap-4">
-      {/* 实时告警 */}
+    <div className={section === 'all' ? 'col-span-3 flex flex-col gap-4' : 'contents'}>
+      {show('alerts') && (
       <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-slate-700/50">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
@@ -116,22 +122,24 @@ export default function BigScreenRightColumn({
               ))}
         </div>
       </div>
+      )}
 
-      {/* Agent 调用统计 */}
-      <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-slate-700/50 flex flex-col">
+      {show('agents') && (
+      <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-slate-700/50">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
             Agent调用统计
           </h2>
-          <span
+          <button
+            type="button"
             className="text-xs text-slate-400 bg-slate-700/50 px-2 py-1 rounded-full cursor-pointer hover:bg-slate-600/50"
-            onClick={() => onNavigate('/agents')}
+            onClick={() => setAgentsOpen((open) => !open)}
           >
-            详情 →
-          </span>
+            {agentsOpen ? '收起' : '详情'}
+          </button>
         </div>
-        <div className="grid grid-cols-2 gap-3 mb-4">
+        <div className="grid grid-cols-2 gap-3">
           <div className="bg-blue-500/10 rounded-xl p-3 border border-blue-500/25">
             <div className="text-2xl font-bold text-blue-300">{overall?.totalExecutions || 0}</div>
             <div className="text-xs text-blue-300/80">总调用次数</div>
@@ -155,28 +163,34 @@ export default function BigScreenRightColumn({
             <div className="text-xs text-red-300/80">失败次数</div>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto scrollbar-thin min-h-0 space-y-2">
-          {agentList.map((agent) => (
-            <div
-              key={agent.id}
-              className="flex items-center gap-3 p-2 bg-slate-700/30 rounded-lg border border-slate-700/40"
-            >
-              <span className="text-xl">{agent.avatar}</span>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm text-white truncate">{agent.name}</div>
-                <div className="text-xs text-slate-400">
-                  {agent.total_executions}次调用 · 成功率{agent.successRate ?? 'N/A'}%
-                </div>
-              </div>
+        {agentsOpen && (
+          <div className="mt-3 max-h-52 space-y-2 overflow-y-auto scrollbar-thin">
+            {agentList.length === 0 && (
+              <div className="py-6 text-center text-xs text-slate-500">暂无 Agent 数据</div>
+            )}
+            {agentList.map((agent) => (
               <div
-                className={`w-2 h-2 rounded-full ${agent.enabled !== 0 ? 'bg-status-success' : 'bg-slate-500'}`}
-              />
-            </div>
-          ))}
-        </div>
+                key={agent.id}
+                className="flex items-center gap-3 p-2 bg-slate-700/30 rounded-lg border border-slate-700/40"
+              >
+                <span className="text-xl">{agent.avatar}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-white truncate">{agent.name}</div>
+                  <div className="text-xs text-slate-400">
+                    {agent.total_executions}次调用 · 成功率{agent.successRate ?? 'N/A'}%
+                  </div>
+                </div>
+                <div
+                  className={`w-2 h-2 rounded-full ${agent.enabled !== 0 ? 'bg-status-success' : 'bg-slate-500'}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+      )}
 
-      {/* 任务状态分布 */}
+      {show('tasks') && (
       <div className="bg-slate-800/40 backdrop-blur-md rounded-2xl p-5 border border-slate-700/50">
         <h2 className="text-lg font-semibold text-white mb-3 flex items-center gap-2">
           <div className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" />
@@ -190,6 +204,7 @@ export default function BigScreenRightColumn({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

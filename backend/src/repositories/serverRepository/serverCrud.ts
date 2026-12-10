@@ -394,11 +394,33 @@ export const serversRepo = {
 
   // ── 采集 / 指标 ──
 
+  /** 最近一条磁盘累计字节，以及距离现在的秒数。用于计算区间读写速率。 */
+  getLatestDiskSample(serverId: string): {
+    disk_read_bytes: number | null;
+    disk_write_bytes: number | null;
+    age_seconds: number | null;
+  } | undefined {
+    return db.prepare(`
+      SELECT disk_read_bytes, disk_write_bytes,
+        (julianday(datetime('now','localtime')) - julianday(collected_at)) * 86400 AS age_seconds
+      FROM server_metrics
+      WHERE server_id = ?
+      ORDER BY collected_at DESC
+      LIMIT 1
+    `).get(serverId) as {
+      disk_read_bytes: number | null;
+      disk_write_bytes: number | null;
+      age_seconds: number | null;
+    } | undefined;
+  },
+
   /** 插入服务器指标采集记录 */
   insertMetrics(input: {
     id: string; server_id: string;
     cpu_usage: number; memory_usage: number; memory_total_gb: number; memory_used_gb: number;
     disk_usage: number; disk_total_gb: number; disk_used_gb: number;
+    disk_read_bytes?: number | null; disk_write_bytes?: number | null;
+    disk_read_mbps?: number | null; disk_write_mbps?: number | null;
     network_in_mbps: number; network_out_mbps: number;
     load_1min: number; load_5min: number; load_15min: number;
     uptime_seconds: number;
@@ -406,13 +428,16 @@ export const serversRepo = {
     db.prepare(`
       INSERT INTO server_metrics (
         id, server_id, cpu_usage, memory_usage, memory_total_gb, memory_used_gb,
-        disk_usage, disk_total_gb, disk_used_gb, network_in_mbps, network_out_mbps,
+        disk_usage, disk_total_gb, disk_used_gb, disk_read_bytes, disk_write_bytes,
+        disk_read_mbps, disk_write_mbps, network_in_mbps, network_out_mbps,
         load_1min, load_5min, load_15min, uptime_seconds, collected_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
     `).run(
       input.id, input.server_id,
       input.cpu_usage, input.memory_usage, input.memory_total_gb, input.memory_used_gb,
       input.disk_usage, input.disk_total_gb, input.disk_used_gb,
+      input.disk_read_bytes ?? null, input.disk_write_bytes ?? null,
+      input.disk_read_mbps ?? null, input.disk_write_mbps ?? null,
       input.network_in_mbps, input.network_out_mbps,
       input.load_1min, input.load_5min, input.load_15min,
       input.uptime_seconds

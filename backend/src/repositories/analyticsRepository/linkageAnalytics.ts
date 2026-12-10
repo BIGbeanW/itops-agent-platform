@@ -6,6 +6,7 @@
 import db from '../../models/database';
 import type {
   AnalyticsRow,
+  InspectionCenterCounts,
   InspectionCenterResult,
   DeviceOverview,
   DashboardLinkageStats,
@@ -20,6 +21,25 @@ function safeJsonParse(str: string | null | undefined, fallback: unknown = null)
   }
 }
 
+const EMPTY_COUNTS: InspectionCenterCounts = {
+  total: 0,
+  inspections: 0,
+  analyses: 0,
+  success: 0,
+  failed: 0,
+};
+
+function lookupDeviceName(deviceId: string): string | null {
+  const nd = db.prepare('SELECT name FROM network_devices WHERE id = ?').get(deviceId) as
+    | { name: string }
+    | undefined;
+  if (nd?.name) return nd.name;
+  const sv = db.prepare('SELECT name FROM servers WHERE id = ?').get(deviceId) as
+    | { name: string }
+    | undefined;
+  return sv?.name || null;
+}
+
 /** 巡检中心聚合查询：合并 SNMP 巡检 + SSH 巡检 + AI 分析结果 */
 export function getInspectionCenter(
   deviceIdIn: string | undefined,
@@ -29,12 +49,21 @@ export function getInspectionCenter(
 ): InspectionCenterResult {
   let deviceId = deviceIdIn;
 
-  // 如果传了 alertId 但没有 deviceId，从关联表查设备
+  // 告警和巡检没有直接外键。只在告警已匹配到设备时，返回该设备的巡检。
+  // 未匹配到设备时返回空，避免把全量巡检当成这条告警的结果。
   if (!deviceId && alertId) {
     const assoc = db
       .prepare('SELECT device_id FROM alert_device_associations WHERE alert_id = ?')
       .get(alertId) as { device_id: string } | undefined;
-    if (assoc) deviceId = assoc.device_id;
+    if (assoc?.device_id) {
+      deviceId = assoc.device_id;
+    } else {
+      return {
+        results: [],
+        counts: EMPTY_COUNTS,
+        linkage: { alertId, deviceId: null, deviceName: null, linked: false },
+      };
+    }
   }
 
   const results: Array<AnalyticsRow> = [];
@@ -182,7 +211,16 @@ export function getInspectionCenter(
     failed: results.filter((r) => r.status === 'failed').length,
   };
 
-  return { results: results.slice(0, limit), counts };
+  return {
+    results: results.slice(0, limit),
+    counts,
+    linkage: {
+      alertId: alertId || null,
+      deviceId: deviceId || null,
+      deviceName: deviceId ? lookupDeviceName(deviceId) : null,
+      linked: true,
+    },
+  };
 }
 
 /** 设备概览聚合：单设备的告警/巡检/分析/修复执行 */

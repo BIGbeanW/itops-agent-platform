@@ -61,16 +61,11 @@ export default function AnimatedLineChart({
       return niceFraction * Math.pow(10, exp);
     };
 
-    const rawMax = Math.max(...data.map(d => d.value));
-    const rawMin = Math.min(0, Math.min(...data.map(d => d.value)));
-    const rawRange = rawMax - rawMin;
-    // 防止全 0 或常数数据时退化
-    const tmpRange = rawRange < 1 ? 1 : rawRange;
-    const niceStep = niceNum(tmpRange, false);
-    // 自适应上限：至少保证上方有 20% 视觉余量
-    const chartMaxCeil = Math.max(rawMax * 1.2, niceStep * 1.2);
-    const niceStepUp = niceNum(chartMaxCeil, true);
-    const maxValue = Math.ceil(chartMaxCeil / niceStepUp) * niceStepUp;
+    const rawMax = Math.max(0, ...data.map((d) => d.value));
+    // 上限贴着数据，只留两成余量。避免 0.03 被撑到 0–2 后贴在零线上。
+    const paddedMax = rawMax <= 0 ? 1 : rawMax * 1.2;
+    const niceStepUp = niceNum(paddedMax, true);
+    const maxValue = Math.max(niceStepUp, Math.ceil(paddedMax / niceStepUp) * niceStepUp);
     const minValue = 0;
     const range = Math.max(maxValue - minValue, niceStepUp);
 
@@ -156,7 +151,8 @@ export default function AnimatedLineChart({
     for (let i = 0; i <= tickCount; i++) {
       const value = (maxValue / tickCount) * i;
       const y = getY(value);
-      ctx.fillText(value.toFixed(0), padding.left - 6, y);
+      const tickLabel = maxValue < 10 ? value.toFixed(maxValue < 1 ? 2 : 1) : value.toFixed(0);
+      ctx.fillText(tickLabel, padding.left - 6, y);
 
       ctx.beginPath();
       ctx.moveTo(padding.left, y);

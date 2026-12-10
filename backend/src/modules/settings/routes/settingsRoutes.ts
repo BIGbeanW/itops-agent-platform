@@ -1,11 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Request, Response } from 'express';
 import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
 import { safeLog, safeError, maskApiKey } from '../../../utils/sensitiveMask';
 import { getApiKey, getModelId, getApiBase } from '../../../utils/apiConfig';
 import { credentialService } from '../../auth/services/credentialService';
 import { requireRole } from '../../../middleware/auth';
 import { settingsCrudService } from '../services/settingsCrudService';
+import { brandingService } from '../services/brandingService';
+
+const LOGO_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
+const uploadLogo = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+}).single('logo');
 
 const router = Router();
 
@@ -152,6 +161,41 @@ router.delete('/api-keys/:provider', requireRole('admin'), (req: Request, res: R
     safeError('❌ Failed to delete configuration:', error);
     res.status(500).json({ success: false, error: 'Failed to delete configuration' });
   }
+});
+
+router.put('/branding', requireRole('admin'), (req: Request, res: Response) => {
+  const result = brandingService.updateText(req.body?.title, req.body?.subtitle);
+  if (!result.success) {
+    res.status(400).json({ success: false, error: result.error });
+    return;
+  }
+  res.json({ success: true, data: brandingService.get() });
+});
+
+router.post('/branding/logo', requireRole('admin'), (req: Request, res: Response) => {
+  uploadLogo(req, res, (err: unknown) => {
+    if (err) {
+      res.status(400).json({ success: false, error: '图片不能超过 2MB' });
+      return;
+    }
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ success: false, error: '请选择图片' });
+      return;
+    }
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!LOGO_EXTS.includes(ext)) {
+      res.status(400).json({ success: false, error: '仅支持 png、jpg、gif、webp' });
+      return;
+    }
+    brandingService.saveLogo(file.buffer, ext === '.jpeg' ? '.jpg' : ext);
+    res.json({ success: true, data: brandingService.get() });
+  });
+});
+
+router.delete('/branding/logo', requireRole('admin'), (_req: Request, res: Response) => {
+  brandingService.clearLogo();
+  res.json({ success: true, data: brandingService.get() });
 });
 
 export default router;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { logger } from '@/lib/logger';
 import api from '../../../../lib/api';
@@ -18,6 +18,8 @@ import type {
   TaskWithProgress,
 } from './types';
 import { generateFallbackChartData, SERVER_COLORS, SERVER_METRICS_RANDOM_VALUES } from './types';
+import { scaleThroughputSeries, type RateUnit } from './rateUnit';
+import type { ScopeGroup } from './ServerScopePicker';
 
 const RETRY_CONFIG = {
   retry: 3,
@@ -32,8 +34,7 @@ export function useBigScreenData() {
   const [dashboardTitle, setDashboardTitle] = useState('ITOps 运维监控大屏');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInputValue, setTitleInputValue] = useState(dashboardTitle);
-  // big-screen 系统资源监控：用户选定的服务器
-  // 'auto' = 跟随本机/聚合（默认），'__all__' = 所有服务器聚合，具体 serverId = 单服务器
+  // auto = 本机，__all__ = 全部服务器，group:<id> = 分组及子分组，其余为单台服务器
   const [selectedServerId, setSelectedServerId] = useState<string>('auto');
 
   const prevCriticalCountRef = useRef(0);
@@ -249,25 +250,36 @@ export function useBigScreenData() {
     ...RETRY_CONFIG,
   });
 
+  const { data: serverGroups } = useQuery<ScopeGroup[]>({
+    queryKey: ['big-screen-server-groups', refreshKey],
+    queryFn: async () => {
+      const { data } = await api.get('/server-groups/tree');
+      return Array.isArray(data) ? data : [];
+    },
+    refetchInterval: 60000,
+    ...RETRY_CONFIG,
+  });
+
   const { data: serverMetricsData } = useQuery<ServerMetricsData>({
     queryKey: ['server-metrics', refreshKey, selectedServerId],
     queryFn: async () => {
-      // 根据用户选择构建 URL
-      //   'auto'      → 后端自动选本机（无数据则聚合）
-      //   '__all__'   → 强制所有服务器聚合
-      //   具体 id     → 单服务器数据
+      const hint = window.location.hostname;
+      const hintQuery = hint ? `&localHint=${encodeURIComponent(hint)}` : '';
       let url = '/dashboard/server-metrics';
       if (selectedServerId === 'auto') {
-        url += '?autoSelectLocal=1';
+        url += `?autoSelectLocal=1${hintQuery}`;
       } else if (selectedServerId === '__all__') {
-        // 不带参数 = 聚合
+        url += hint ? `?localHint=${encodeURIComponent(hint)}` : '';
+      } else if (selectedServerId.startsWith('group:')) {
+        url += `?groupId=${encodeURIComponent(selectedServerId.slice(6))}${hintQuery}`;
       } else {
-        url += `?serverId=${encodeURIComponent(selectedServerId)}`;
+        url += `?serverId=${encodeURIComponent(selectedServerId)}${hintQuery}`;
       }
       const { data } = await api.get(url);
       return data;
     },
     refetchInterval: 30000,
+    placeholderData: keepPreviousData,
     ...RETRY_CONFIG,
   });
 
@@ -355,11 +367,14 @@ export function useBigScreenData() {
   const [diskIOData, setDiskIOData] = useState<DataPoint[]>(() =>
     generateFallbackChartData(30, 50, 40),
   );
+  const [networkUnit, setNetworkUnit] = useState<RateUnit>('MB/s');
+  const [diskUnit, setDiskUnit] = useState<RateUnit>('MB/s');
 
   useEffect(() => {
     if (serverMetricsData?.has_real_data && serverMetricsData.cpu_history.length > 0) {
       const aggregateMetric = (
         history: Array<{ server_id: string; value: number; timestamp: string }>,
+        combine: 'avg' | 'sum' = 'avg',
       ) => {
         const timeMap = new Map<string, number[]>();
         history.forEach((h) => {
@@ -368,9 +383,10 @@ export function useBigScreenData() {
         });
         const points: DataPoint[] = [];
         timeMap.forEach((values, ts) => {
+          const total = values.reduce((a, b) => a + b, 0);
           points.push({
             timestamp: new Date(ts).getTime(),
-            value: values.reduce((a, b) => a + b, 0) / values.length,
+            value: combine === 'sum' ? total : total / values.length,
           });
         });
         return points.sort((a, b) => a.timestamp - b.timestamp).slice(-30);
@@ -378,9 +394,17 @@ export function useBigScreenData() {
 
       setCpuData(aggregateMetric(serverMetricsData.cpu_history));
       setMemoryData(aggregateMetric(serverMetricsData.memory_history));
-      setNetworkData(aggregateMetric(serverMetricsData.network_history));
-      setDiskIOData(aggregateMetric(serverMetricsData.disk_history));
+      const networkSeries = scaleThroughputSeries(
+        aggregateMetric(serverMetricsData.network_history, 'sum'),
+      );
+      setNetworkData(networkSeries.points);
+      setNetworkUnit(networkSeries.unit);
+      const diskSeries = scaleThroughputSeries(aggregateMetric(serverMetricsData.disk_history, 'sum'));
+      setDiskIOData(diskSeries.points);
+      setDiskUnit(diskSeries.unit);
     } else {
+      setNetworkUnit('MB/s');
+      setDiskUnit('MB/s');
       const interval = setInterval(() => {
         const now = Date.now();
         setCpuData((prev) => [
@@ -454,12 +478,11 @@ export function useBigScreenData() {
             : null,
         networkIn:
           validNetIn.length > 0
-            ? validNetIn.reduce((sum, s) => sum + (s.network_in_mbps ?? 0), 0) / validNetIn.length
+            ? validNetIn.reduce((sum, s) => sum + (s.network_in_mbps ?? 0), 0)
             : null,
         networkOut:
           validNetOut.length > 0
-            ? validNetOut.reduce((sum, s) => sum + (s.network_out_mbps ?? 0), 0) /
-              validNetOut.length
+            ? validNetOut.reduce((sum, s) => sum + (s.network_out_mbps ?? 0), 0)
             : null,
         disk:
           validDisk.length > 0
@@ -517,7 +540,9 @@ export function useBigScreenData() {
     cpuData,
     memoryData,
     networkData,
+    networkUnit,
     diskIOData,
+    diskUnit,
     alertTrendData,
     taskTrendData,
     serverMetrics,
@@ -527,6 +552,7 @@ export function useBigScreenData() {
     remediationStats,
     slaStats,
     serverMetricsData,
+    serverGroups: serverGroups || [],
     selectedServerId,
     setSelectedServerId,
   };

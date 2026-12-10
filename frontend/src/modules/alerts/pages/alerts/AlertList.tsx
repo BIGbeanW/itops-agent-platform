@@ -154,6 +154,7 @@ export default function AlertList({
             )}
             <button
               onClick={() => navigate(`/inspection-center?alertId=${alert.id}`)}
+              title="查看该告警关联设备的巡检记录"
               className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 transition-colors px-2 py-1 rounded bg-blue-500/5 hover:bg-blue-500/10"
             >
               <Wifi className="w-3 h-3" />
@@ -161,6 +162,7 @@ export default function AlertList({
             </button>
             <button
               onClick={() => navigate(`/root-cause-analysis?alertId=${alert.id}`)}
+              title="根据这条告警直接分析根因"
               className="flex items-center gap-1 text-xs text-purple-400 hover:text-purple-300 transition-colors px-2 py-1 rounded bg-purple-500/5 hover:bg-purple-500/10"
             >
               <Search className="w-3 h-3" />

@@ -15,8 +15,8 @@ router.get('/inspection-center', (req: Request, res: Response) => {
     const type = req.query.type as string | undefined;
     const limit = parseInt(req.query.limit as string, 10) || 100;
 
-    const { results, counts } = linkageService.getInspectionCenter(deviceId, alertId, type, limit);
-    res.json({ success: true, data: results, counts });
+    const { results, counts, linkage } = linkageService.getInspectionCenter(deviceId, alertId, type, limit);
+    res.json({ success: true, data: { items: results, counts, linkage } });
   } catch (error: unknown) {
     logger.error('Inspection center query failed:', error);
     res.status(500).json({ success: false, error: getErrorMessage(error) });

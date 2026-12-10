@@ -13,6 +13,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../../../lib/api';
 import type { ApiError, ServerImportItem } from './types';
 
+function parseTags(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw.split(',').map((tag) => tag.trim()).filter(Boolean);
+}
+
 interface ServerActionsMutations {
   queryClient: ReturnType<typeof useQueryClient>;
   createMutation: any;
@@ -52,7 +57,7 @@ export function useServerActionsMutations(
       const { group_id, ...rest } = data;
       const payload = {
         ...rest,
-        tags: rest.tags ? rest.tags.split(',').map((t: string) => t.trim()) : [],
+        tags: parseTags(rest.tags),
         ssh_key_id: selectedSshKeyId || undefined,
         group_ids: group_id ? [group_id] : [],
       };
@@ -76,7 +81,7 @@ export function useServerActionsMutations(
       const { group_id, ...rest } = data;
       const payload: Record<string, unknown> = {
         ...rest,
-        tags: rest.tags ? rest.tags.split(',').map((t: string) => t.trim()) : undefined,
+        tags: parseTags(rest.tags),
         ssh_key_id: selectedSshKeyId || undefined,
         group_ids: group_id ? [group_id] : [],
       };
@@ -120,6 +125,11 @@ export function useServerActionsMutations(
     mutationFn: async (id: string) => {
       const res = await api.post(`/server-commands/${id}/test`);
       return res.data;
+    },
+    onSuccess: (data: { success?: boolean }) => {
+      if (data?.success !== false) {
+        queryClient.invalidateQueries({ queryKey: ['servers'] });
+      }
     },
   });
 

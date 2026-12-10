@@ -34,6 +34,25 @@ import ParticleBackground from '../components/ParticleBackground';
 export default function BigScreenDashboard() {
   const data = useBigScreenData();
   const navigate = (path: string) => data.navigate(path);
+  const leftProps = {
+    selectedServerId: data.selectedServerId,
+    setSelectedServerId: data.setSelectedServerId,
+    serverGroups: data.serverGroups,
+    aggregatedMetrics: data.aggregatedMetrics,
+    serverMetricsData: data.serverMetricsData,
+    alertTrendData: data.alertTrendData,
+    taskTrendData: data.taskTrendData,
+    remediationStats: data.remediationStats,
+    onNavigate: navigate,
+  };
+  const rightProps = {
+    stats: data.stats,
+    alerts: data.alerts,
+    hasCriticalAlerts: data.hasCriticalAlerts,
+    agentStats: data.agentStats,
+    taskDistData: data.taskDistData,
+    onNavigate: navigate,
+  };
 
   return (
     <div className="big-screen-scope">
@@ -71,41 +90,39 @@ export default function BigScreenDashboard() {
             onRefresh={data.refreshData}
           />
 
-          <div className="grid grid-cols-12 gap-4">
-            <BigScreenLeftColumn
-              selectedServerId={data.selectedServerId}
-              setSelectedServerId={data.setSelectedServerId}
-              aggregatedMetrics={data.aggregatedMetrics}
-              serverMetricsData={data.serverMetricsData}
-              alertTrendData={data.alertTrendData}
-              taskTrendData={data.taskTrendData}
-              remediationStats={data.remediationStats}
-              onNavigate={navigate}
-            />
-
-            <div className="col-span-6 flex flex-col gap-4">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+            <div className="flex flex-col gap-3 xl:col-span-4">
+              <BigScreenLeftColumn {...leftProps} mode="resources" resourceColumns={2} />
+              <BigScreenTrendCharts
+                compact
+                cpuData={data.cpuData}
+                memoryData={data.memoryData}
+                networkData={data.networkData}
+                networkUnit={data.networkUnit}
+                diskIOData={data.diskIOData}
+                diskUnit={data.diskUnit}
+              />
+            </div>
+            <div className="flex flex-col gap-4 xl:col-span-8">
               <BigScreenStatCardRow
                 stats={data.stats}
                 slaStats={data.slaStats}
                 onNavigate={navigate}
               />
-              <BigScreenTrendCharts
-                cpuData={data.cpuData}
-                memoryData={data.memoryData}
-                networkData={data.networkData}
-                diskIOData={data.diskIOData}
-              />
-              <BigScreenRecentTasksList tasks={data.tasks} onViewAll={() => navigate('/tasks')} />
+              <div className="grid grid-cols-2 gap-4">
+                <BigScreenLeftColumn {...leftProps} mode="overview" section="alert" />
+                <BigScreenLeftColumn {...leftProps} mode="overview" section="task" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <BigScreenRecentTasksList tasks={data.tasks} onViewAll={() => navigate('/tasks')} />
+                <BigScreenRightColumn {...rightProps} section="alerts" />
+              </div>
+              <div className="grid grid-cols-3 gap-4 items-start">
+                <BigScreenLeftColumn {...leftProps} mode="overview" section="remediation" />
+                <BigScreenRightColumn {...rightProps} section="agents" />
+                <BigScreenRightColumn {...rightProps} section="tasks" />
+              </div>
             </div>
-
-            <BigScreenRightColumn
-              stats={data.stats}
-              alerts={data.alerts}
-              hasCriticalAlerts={data.hasCriticalAlerts}
-              agentStats={data.agentStats}
-              taskDistData={data.taskDistData}
-              onNavigate={navigate}
-            />
           </div>
 
           <BigScreenFooter

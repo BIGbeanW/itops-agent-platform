@@ -42,6 +42,10 @@ interface ServerMetricsResult {
     disk_usage: number;
     disk_total_gb: number;
     disk_used_gb: number;
+    disk_read_bytes: number | null;
+    disk_write_bytes: number | null;
+    disk_read_mbps: number | null;
+    disk_write_mbps: number | null;
     network_in_mbps: number;
     network_out_mbps: number;
     load_1min: number;
@@ -135,6 +139,7 @@ class ServerInfoCollector {
                   private_ip: data.private_ip,
                   os_type: detectedOS,
                 });
+                serversRepo.updateLastConnected(serverId);
 
                 logger.info(`Server info collected for ${server.name} (${serverId}), OS: ${detectedOS}`);
                 safeResolve({ success: true, data });
@@ -238,7 +243,7 @@ class ServerInfoCollector {
           completed++;
           if (completed === total) {
             try {
-              const data = this.parseMetricsResults(results);
+              const data = this.parseMetricsResults(results, osType, serverId);
 
               serversRepo.insertMetrics({
                 id: uuidv4(),
@@ -250,6 +255,10 @@ class ServerInfoCollector {
                 disk_usage: data.disk_usage,
                 disk_total_gb: data.disk_total_gb,
                 disk_used_gb: data.disk_used_gb,
+                disk_read_bytes: data.disk_read_bytes,
+                disk_write_bytes: data.disk_write_bytes,
+                disk_read_mbps: data.disk_read_mbps,
+                disk_write_mbps: data.disk_write_mbps,
                 network_in_mbps: data.network_in_mbps,
                 network_out_mbps: data.network_out_mbps,
                 load_1min: data.load_1min,
@@ -258,7 +267,11 @@ class ServerInfoCollector {
                 uptime_seconds: data.uptime_seconds
               });
 
-              logger.info(`Server metrics collected for ${server.name} (${serverId}): CPU=${data.cpu_usage?.toFixed(1)}%, OS: ${osType}`);
+              const diskRate = data.disk_read_mbps === null
+                ? 'baseline'
+                : `${((data.disk_read_mbps + (data.disk_write_mbps ?? 0)) * 1024).toFixed(1)} KB/s`;
+              serversRepo.updateLastConnected(serverId);
+              logger.info(`Server metrics collected for ${server.name} (${serverId}): CPU=${data.cpu_usage?.toFixed(1)}%, diskIO=${diskRate}, OS: ${osType}`);
               safeResolve({ success: true, data });
             } catch (error) {
               logger.error(`Failed to save metrics for ${serverId}:`, error);
@@ -292,7 +305,55 @@ class ServerInfoCollector {
     });
   }
 
-  private parseMetricsResults(results: Record<string, string>): NonNullable<ServerMetricsResult['data']> {
+  /**
+   * Linux 采集的是累计字节。用上一条记录的累计值和时间差得到区间平均速率，
+   * 这样曲线反映两次采集之间的真实读写，而不是碰巧空闲的那 1 秒。
+   * 其他系统的命令直接输出 MB/s。
+   */
+  private parseDiskIo(raw: string, osType: OSType, serverId: string): {
+    disk_read_bytes: number | null;
+    disk_write_bytes: number | null;
+    disk_read_mbps: number | null;
+    disk_write_mbps: number | null;
+  } {
+    const parts = raw.trim().split(/\s+/);
+    const first = parseFloat(parts[0]);
+    const second = parseFloat(parts[1]);
+    if (!Number.isFinite(first) || !Number.isFinite(second)) {
+      return { disk_read_bytes: null, disk_write_bytes: null, disk_read_mbps: null, disk_write_mbps: null };
+    }
+
+    if (osType !== 'linux') {
+      return {
+        disk_read_bytes: null,
+        disk_write_bytes: null,
+        disk_read_mbps: Math.max(0, first),
+        disk_write_mbps: Math.max(0, second),
+      };
+    }
+
+    const readBytes = first;
+    const writeBytes = second;
+    const prev = serversRepo.getLatestDiskSample(serverId);
+    const prevRead = prev?.disk_read_bytes;
+    const prevWrite = prev?.disk_write_bytes;
+    const age = prev?.age_seconds ?? 0;
+
+    if (readBytes === 0 && writeBytes === 0 && (prevRead ?? 0) > 1_000_000) {
+      return { disk_read_bytes: null, disk_write_bytes: null, disk_read_mbps: null, disk_write_mbps: null };
+    }
+
+    let disk_read_mbps: number | null = null;
+    let disk_write_mbps: number | null = null;
+    if (prevRead != null && prevWrite != null && age >= 2 && age <= 86400 && readBytes >= prevRead && writeBytes >= prevWrite) {
+      disk_read_mbps = (readBytes - prevRead) / age / 1048576;
+      disk_write_mbps = (writeBytes - prevWrite) / age / 1048576;
+    }
+
+    return { disk_read_bytes: readBytes, disk_write_bytes: writeBytes, disk_read_mbps, disk_write_mbps };
+  }
+
+  private parseMetricsResults(results: Record<string, string>, osType: OSType, serverId: string): NonNullable<ServerMetricsResult['data']> {
     let cpu_usage = 0;
     try {
       const cpuStr = results.cpu_usage.trim();
@@ -333,6 +394,8 @@ class ServerInfoCollector {
       // defaults
     }
 
+    const diskIo = this.parseDiskIo(results.disk_io || '', osType, serverId);
+
     let network_in_mbps = 0, network_out_mbps = 0;
     try {
       const netParts = results.network.trim().split(/\s+/);
@@ -371,6 +434,10 @@ class ServerInfoCollector {
       disk_usage: isNaN(disk_usage) ? 0 : disk_usage,
       disk_total_gb: isNaN(disk_total_gb) ? 0 : disk_total_gb,
       disk_used_gb: isNaN(disk_used_gb) ? 0 : disk_used_gb,
+      disk_read_bytes: diskIo.disk_read_bytes,
+      disk_write_bytes: diskIo.disk_write_bytes,
+      disk_read_mbps: diskIo.disk_read_mbps,
+      disk_write_mbps: diskIo.disk_write_mbps,
       network_in_mbps: isNaN(network_in_mbps) ? 0 : network_in_mbps,
       network_out_mbps: isNaN(network_out_mbps) ? 0 : network_out_mbps,
       load_1min: isNaN(load_1min) ? 0 : load_1min,

@@ -12,10 +12,29 @@ interface State {
   error: Error | null;
 }
 
+const CHUNK_RELOAD_KEY = 'itops-chunk-reload';
+
+function isStaleChunkError(error: Error | null): boolean {
+  const message = error?.message || '';
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk [\w-]+ failed/i.test(message);
+}
+
 export default class ErrorBoundary extends Component<Props, State> {
+  private clearTimer: number | undefined;
+
   constructor(props: Props) {
     super(props);
     this.state = { hasError: false, error: null };
+  }
+
+  componentDidMount() {
+    this.clearTimer = window.setTimeout(() => {
+      sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+    }, 15000);
+  }
+
+  componentWillUnmount() {
+    if (this.clearTimer !== undefined) window.clearTimeout(this.clearTimer);
   }
 
   static getDerivedStateFromError(error: Error): State {
@@ -24,6 +43,10 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     logger.error('ErrorBoundary caught:', error, errorInfo);
+    if (!isStaleChunkError(error)) return;
+    if (sessionStorage.getItem(CHUNK_RELOAD_KEY)) return;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+    window.location.reload();
   }
 
   render() {
@@ -38,7 +61,9 @@ export default class ErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-xl font-bold text-text-primary mb-2">系统出现异常</h2>
             <p className="text-text-secondary mb-6 text-sm">
-              页面渲染时发生错误，请尝试刷新页面。
+              {isStaleChunkError(this.state.error)
+                ? '页面脚本已更新，请刷新后再打开。'
+                : '页面渲染时发生错误，请尝试刷新页面。'}
             </p>
             {this.state.error && (
               <div className="mb-6 p-3 bg-background rounded-xl border border-border text-left">

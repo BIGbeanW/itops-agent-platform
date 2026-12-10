@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Server, Terminal, CheckCircle2, AlertCircle, ShieldCheck, Wifi, History, Clock, FolderTree,
@@ -21,8 +22,6 @@ interface ServerListSectionProps {
   selectedGroupId: string | null;
   onSelectGroupId: (id: string | null) => void;
   // Toolbar state
-  showGroups: boolean;
-  onToggleGroups: () => void;
   isCollecting: boolean;
   isCollectingMetrics: boolean;
   // Handlers
@@ -54,8 +53,6 @@ export function ServerListSection({
   onSelectTag,
   selectedGroupId,
   onSelectGroupId,
-  showGroups,
-  onToggleGroups,
   isCollecting,
   isCollectingMetrics,
   onCollectAll,
@@ -76,23 +73,12 @@ export function ServerListSection({
   onViewComplianceHistory,
 }: ServerListSectionProps) {
   const navigate = useNavigate();
+  const [managingGroups, setManagingGroups] = useState(false);
 
   return (
     <>
       {/* 工具栏 */}
       <div className="flex items-center gap-2 mb-4">
-        <button
-          onClick={onToggleGroups}
-          className={clsx(
-            'flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors border',
-            showGroups
-              ? 'bg-primary/10 border-primary/30 text-primary'
-              : 'border-border bg-surface text-text-secondary hover:text-text-primary',
-          )}
-        >
-          <FolderTree className="w-4 h-4" />
-          分组
-        </button>
         <button
           onClick={onCollectAll}
           disabled={isCollecting}
@@ -126,31 +112,49 @@ export function ServerListSection({
       </div>
 
       <div className="flex gap-4">
-        {/* 分组侧边栏 */}
-        {showGroups && (
-          <div className="w-56 flex-shrink-0 bg-surface border border-border rounded-lg p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-medium text-text-primary">服务器分组</h3>
+        <div
+          className={clsx(
+            'w-64 flex-shrink-0 self-start bg-surface border rounded-lg p-3',
+            managingGroups ? 'border-primary/40' : 'border-border',
+          )}
+        >
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-medium text-text-primary">服务器分组</h3>
+            <div className="flex items-center gap-1">
               <button
+                type="button"
                 onClick={() => onSelectGroupId(null)}
-                className="text-xs text-text-secondary hover:text-text-primary"
+                className="px-2 py-1 rounded text-xs border border-border text-text-secondary hover:text-text-primary transition-colors"
               >
                 清除筛选
               </button>
+              <button
+                type="button"
+                onClick={() => setManagingGroups((open) => !open)}
+                className={clsx(
+                  'px-2 py-1 rounded text-xs border transition-colors',
+                  managingGroups
+                    ? 'bg-primary text-white border-primary'
+                    : 'border-border text-text-secondary hover:text-text-primary',
+                )}
+              >
+                {managingGroups ? '完成' : '管理'}
+              </button>
             </div>
-            {groupsData && groupsData.length > 0 ? (
-              <GroupTree
-                groups={groupsData}
-                selectedGroupId={selectedGroupId}
-                onSelectGroup={onSelectGroupId}
-                onEditGroup={onEditGroup}
-                onDeleteGroup={onDeleteGroup}
-              />
-            ) : (
-              <p className="text-xs text-text-secondary py-4 text-center">暂无分组</p>
-            )}
           </div>
-        )}
+          {groupsData && groupsData.length > 0 ? (
+            <GroupTree
+              groups={groupsData}
+              selectedGroupId={selectedGroupId}
+              onSelectGroup={onSelectGroupId}
+              managing={managingGroups}
+              onEditGroup={onEditGroup}
+              onDeleteGroup={onDeleteGroup}
+            />
+          ) : (
+            <p className="text-xs text-text-secondary py-4 text-center">暂无分组</p>
+          )}
+        </div>
 
         {/* 服务器列表 */}
         <div className="flex-1">
@@ -384,7 +388,7 @@ export function ServerListSection({
                     {server.last_connected ? (
                       <span className="flex items-center gap-1 text-xs text-text-secondary">
                         <CheckCircle2 className="w-3 h-3 text-status-success" />
-                        最后连接: {new Date(server.last_connected).toLocaleDateString()}
+                        最后连接: {new Date(server.last_connected.replace(' ', 'T') + 'Z').toLocaleString('zh-CN', { hour12: false })}
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 text-xs text-text-secondary">
@@ -396,7 +400,7 @@ export function ServerListSection({
                   <div className="grid grid-cols-3 gap-2 mt-3">
                     <button
                       onClick={() => onOpenAiCommand(server)}
-                      className="flex flex-col items-center justify-center gap-1 px-2 py-2.5 bg-gradient-to-r from-purple-600/20 to-blue-600/20 border border-purple-500/30 rounded-lg text-xs font-medium text-purple-300 whitespace-nowrap hover:from-purple-600/30 hover:to-blue-600/30 transition-colors"
+                      className="flex flex-col items-center justify-center gap-1 px-2 py-2.5 bg-surface border border-purple-200 rounded-lg text-xs font-medium text-purple-700 whitespace-nowrap hover:bg-purple-50 transition-colors dark:bg-transparent dark:bg-gradient-to-r dark:from-purple-600/20 dark:to-blue-600/20 dark:border-purple-500/30 dark:text-purple-300 dark:hover:bg-transparent dark:hover:from-purple-600/30 dark:hover:to-blue-600/30"
                     >
                       <Sparkles className="w-4 h-4" />
                       <span>AI 执行</span>

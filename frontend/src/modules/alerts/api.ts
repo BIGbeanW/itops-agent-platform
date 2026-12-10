@@ -233,6 +233,7 @@ export interface InspectionItem {
 export interface InspectionListParams {
   limit?: string;
   deviceId?: string;
+  alertId?: string;
 }
 
 export interface DashboardLinkage {
@@ -415,7 +416,8 @@ export const alertApi = {
   /** 获取巡检中心列表 */
   async listInspections(params?: InspectionListParams): Promise<InspectionItem[]> {
     const { data } = await api.get('/inspection-center', { params });
-    return data;
+    if (Array.isArray(data)) return data;
+    return data?.items || [];
   },
 
   /** 获取仪表盘联动数据 */

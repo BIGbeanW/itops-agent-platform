@@ -37,7 +37,10 @@ export const dashboardCrudService = {
     return analyticsRepository.getSlaStats();
   },
 
-  getServerMetrics(serverId?: string, opts: { autoSelectLocal?: boolean } = {}) {
+  getServerMetrics(
+    serverId?: string,
+    opts: { autoSelectLocal?: boolean; localHints?: string[]; groupId?: string } = {},
+  ) {
     return analyticsRepository.getServerMetricsDashboard(serverId, opts);
   },
 

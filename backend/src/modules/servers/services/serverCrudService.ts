@@ -99,7 +99,12 @@ export const serverCrudService = {
     const server = serverRepository.servers.getById(id);
     if (!server) return { success: false, error: 'not_found' };
 
-    const tagsJson = input.tags ? JSON.stringify(input.tags) : undefined;
+    // undefined：不改标签；空数组：清空。空数组必须写成 "[]"，SQL 把 NULL 当成“保留原值”。
+    let tagsJson: string | undefined;
+    if (input.tags !== undefined) {
+      const cleaned = input.tags.map((tag) => tag.trim()).filter(Boolean);
+      tagsJson = JSON.stringify(cleaned);
+    }
     let encryptedPassword: string | null | undefined;
     let encryptedPrivateKey: string | null | undefined;
 

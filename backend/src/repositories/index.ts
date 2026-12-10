@@ -143,7 +143,7 @@ export type {
 
 export { analyticsRepository } from './analyticsRepository';
 export type {
-  InspectionCenterResult, InspectionCenterCounts,
+  InspectionCenterResult, InspectionCenterCounts, InspectionLinkage,
   DeviceOverview, DashboardLinkageStats,
   InspectionHistoryTrend, DeviceTrend, TrendSummary,
   DashboardStats, AlertTrendPoint, TaskTrendPoint,

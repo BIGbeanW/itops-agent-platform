@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search, Plus, Play, Eye, Trash2, AlertTriangle, CheckCircle, Clock, Zap, Lightbulb } from 'lucide-react';
+import { Search, Plus, Play, Eye, Trash2, AlertTriangle, CheckCircle, Clock, Zap, Lightbulb, Loader2 } from 'lucide-react';
 import api from '../../../lib/api';
+import { getAxiosErrorMessage } from '../../../lib/errorHandler';
+import BackToAlerts from '../../../shared/components/BackToAlerts';
 import RecommendationCard from '../components/RecommendationCard';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 interface RootCauseAnalysis {
   id: string;
@@ -24,6 +26,8 @@ interface RootCauseAnalysis {
 export default function RootCauseAnalysisPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const alertId = searchParams.get('alertId') || '';
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedRca, setSelectedRca] = useState<RootCauseAnalysis | null>(null);
@@ -67,10 +71,80 @@ export default function RootCauseAnalysisPage() {
     mutationFn: async (id: string) => {
       await api.delete(`/root-cause-analysis/${id}`);
     },
-    onSuccess: () => {
+    onSuccess: (_data, deletedId) => {
       queryClient.invalidateQueries({ queryKey: ['rootCauseAnalyses'] });
+      if (!alertId) return;
+      const current = queryClient.getQueryData<RootCauseAnalysis | null>(['rca-by-alert', alertId]);
+      if (current?.id === deletedId) {
+        queryClient.setQueryData(['rca-by-alert', alertId], null);
+      }
     }
   });
+
+  const linkedQuery = useQuery({
+    queryKey: ['rca-by-alert', alertId],
+    enabled: Boolean(alertId),
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) => (query.state.data?.status === 'analyzing' ? 3000 : false),
+    queryFn: async () => {
+      const loadOrAnalyze = async (existing: RootCauseAnalysis | null): Promise<RootCauseAnalysis | null> => {
+        if (existing && (existing.status === 'completed' || existing.status === 'analyzing')) {
+          return existing;
+        }
+        if (existing?.id) {
+          const { data } = await api.post(`/root-cause-analysis/${existing.id}/analyze`);
+          return data as RootCauseAnalysis;
+        }
+        const { data } = await api.post(`/root-cause-analysis/auto-analyze/${alertId}`);
+        return (data || null) as RootCauseAnalysis | null;
+      };
+
+      try {
+        const { data } = await api.get(`/root-cause-analysis/alert/${alertId}`);
+        const result = await loadOrAnalyze((data || null) as RootCauseAnalysis | null);
+        if (result) queryClient.invalidateQueries({ queryKey: ['rootCauseAnalyses'] });
+        return result;
+      } catch (err) {
+        // 请求拦截器会把 404 收成普通 Error，状态码丢失，只能靠文案识别“还没有分析记录”。
+        const message = getAxiosErrorMessage(err, '');
+        if (message.includes('没有关联的根因分析')) {
+          const result = await loadOrAnalyze(null);
+          if (result) queryClient.invalidateQueries({ queryKey: ['rootCauseAnalyses'] });
+          return result;
+        }
+        throw err;
+      }
+    },
+  });
+
+  const runForAlert = useMutation({
+    mutationFn: async (existing: RootCauseAnalysis | null) => {
+      if (existing?.id) {
+        const { data } = await api.post(`/root-cause-analysis/${existing.id}/analyze`);
+        return data as RootCauseAnalysis;
+      }
+      const { data } = await api.post(`/root-cause-analysis/auto-analyze/${alertId}`);
+      return data as RootCauseAnalysis;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['rca-by-alert', alertId], data);
+      queryClient.invalidateQueries({ queryKey: ['rootCauseAnalyses'] });
+    },
+  });
+
+  const focusRca = linkedQuery.isSuccess
+    ? (linkedQuery.data ?? null)
+    : ((runForAlert.data as RootCauseAnalysis | undefined) ?? null);
+  const focusBusy = Boolean(alertId) && (linkedQuery.isLoading || runForAlert.isPending || focusRca?.status === 'analyzing');
+  const focusError = runForAlert.isError
+    ? getAxiosErrorMessage(runForAlert.error, '根因分析失败')
+    : runForAlert.isSuccess
+      ? ''
+      : linkedQuery.isError
+        ? getAxiosErrorMessage(linkedQuery.error, '读取根因分析失败')
+        : '';
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -92,6 +166,17 @@ export default function RootCauseAnalysisPage() {
     }
   };
 
+  useEffect(() => {
+    if (!showDetailModal && !showCreateModal) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowDetailModal(false);
+      setShowCreateModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showDetailModal, showCreateModal]);
+
   const getStatusText = (status: string) => {
     switch (status) {
       case 'pending': return '待分析';
@@ -105,13 +190,19 @@ export default function RootCauseAnalysisPage() {
   return (
     <div className="h-full overflow-auto p-6">
       <div>
+        <BackToAlerts />
         <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-2xl font-bold text-text-primary">故障根因分析</h1>
-            <p className="text-text-secondary mt-1">自动分析告警的根本原因，提供解决方案</p>
+            <p className="text-text-secondary mt-1">
+              {alertId ? '根据当前告警的标题和内容直接分析根因' : '自动分析告警的根本原因，提供解决方案'}
+            </p>
           </div>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => {
+              setCreateForm({ title: '', description: '', alert_id: alertId });
+              setShowCreateModal(true);
+            }}
             className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -119,13 +210,102 @@ export default function RootCauseAnalysisPage() {
           </button>
         </div>
 
+        {alertId && (
+          <div className="bg-surface rounded-xl border border-border p-6 mb-6">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h2 className="text-lg font-semibold text-text-primary">当前告警的根因分析</h2>
+              {focusRca && !focusBusy && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setSelectedRca(focusRca);
+                      setShowDetailModal(true);
+                    }}
+                    className="px-3 py-1.5 text-sm text-text-secondary hover:text-text-primary"
+                  >
+                    查看详情
+                  </button>
+                  <button
+                    onClick={() => runForAlert.mutate(focusRca)}
+                    disabled={runForAlert.isPending}
+                    className="px-3 py-1.5 text-sm bg-primary text-white rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    重新分析
+                  </button>
+                </div>
+              )}
+            </div>
+            {focusBusy && (
+              <div className="flex items-center gap-2 text-sm text-text-secondary py-6">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                正在根据告警标题和内容分析根因…
+              </div>
+            )}
+            {!focusBusy && focusError && (
+              <div className="py-4">
+                <p className="text-sm text-red-500 mb-3">{focusError}</p>
+                <button
+                  onClick={() => runForAlert.mutate(focusRca)}
+                  className="px-3 py-1.5 text-sm bg-primary text-white rounded-lg hover:bg-primary/90"
+                >
+                  重试
+                </button>
+              </div>
+            )}
+            {!focusBusy && !focusError && focusRca && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <h3 className="text-base font-medium text-text-primary">{focusRca.title}</h3>
+                  <span className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1 ${getStatusColor(focusRca.status)}`}>
+                    {getStatusIcon(focusRca.status)}
+                    {getStatusText(focusRca.status)}
+                  </span>
+                </div>
+                {focusRca.description && (
+                  <p className="text-sm text-text-secondary">{focusRca.description}</p>
+                )}
+                {focusRca.root_cause && (
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-medium text-text-primary mb-1">
+                      <Lightbulb className="w-4 h-4 text-yellow-600" />
+                      根本原因
+                    </div>
+                    <p className="text-text-secondary text-sm bg-background p-3 rounded-lg">{focusRca.root_cause}</p>
+                  </div>
+                )}
+                {Array.isArray(focusRca.recommendations) && focusRca.recommendations.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-medium text-text-primary mb-2">修复建议</h4>
+                    <ul className="list-disc list-inside text-sm text-text-secondary space-y-1">
+                      {focusRca.recommendations.map((rec, idx) => (
+                        <li key={idx}>{rec}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+            {!focusBusy && !focusError && !focusRca && (
+              <div className="py-4">
+                <p className="text-sm text-text-secondary mb-3">还没有这条告警的根因分析</p>
+                <button
+                  onClick={() => runForAlert.mutate(null)}
+                  className="px-3 py-1.5 text-sm bg-primary text-white rounded-lg hover:bg-primary/90"
+                >
+                  根据告警分析
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
           </div>
         ) : (
           <div className="grid gap-4">
-            {rcas?.map((rca: RootCauseAnalysis) => (
+            {(alertId ? rcas?.filter((rca: RootCauseAnalysis) => rca.alert_id === alertId && rca.id !== focusRca?.id) : rcas)?.map((rca: RootCauseAnalysis) => (
               <div key={rca.id} className="bg-surface rounded-xl border border-border p-6">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
@@ -187,13 +367,16 @@ export default function RootCauseAnalysisPage() {
                 </div>
               </div>
             ))}
-            {rcas?.length === 0 && (
+            {!alertId && rcas?.length === 0 && (
               <div className="text-center py-20">
                 <Search className="w-16 h-16 text-text-secondary mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-text-primary mb-2">暂无根因分析</h3>
                 <p className="text-text-secondary mb-6">创建一个新的根因分析来开始</p>
                 <button
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={() => {
+                    setCreateForm({ title: '', description: '', alert_id: alertId });
+                    setShowCreateModal(true);
+                  }}
                   className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90"
                 >
                   创建第一个分析
@@ -252,18 +435,27 @@ export default function RootCauseAnalysisPage() {
 
       {/* 详情模态框 */}
       {showDetailModal && selectedRca && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-y-auto p-4">
-          <div className="bg-surface rounded-xl p-6 w-full max-w-2xl my-8">
-            <div className="flex items-center justify-between mb-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 p-4"
+          onClick={() => setShowDetailModal(false)}
+        >
+          <div className="flex h-full items-center justify-center">
+          <div
+            className="bg-surface rounded-xl w-full max-w-2xl max-h-full flex flex-col"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <h2 className="text-xl font-bold text-text-primary">根因分析详情</h2>
               <button
+                type="button"
                 onClick={() => setShowDetailModal(false)}
-                className="text-text-secondary hover:text-text-primary"
+                className="text-text-secondary hover:text-text-primary px-2 py-1"
+                aria-label="关闭"
               >
                 ✕
               </button>
             </div>
-            <div className="space-y-6">
+            <div className="space-y-6 overflow-y-auto px-6 py-4">
               <div>
                 <h3 className="text-lg font-semibold text-text-primary mb-2">{selectedRca.title}</h3>
                 <span className={`px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1 w-fit ${getStatusColor(selectedRca.status)}`}>
@@ -373,6 +565,7 @@ export default function RootCauseAnalysisPage() {
                 </div>
               )}
             </div>
+          </div>
           </div>
         </div>
       )}

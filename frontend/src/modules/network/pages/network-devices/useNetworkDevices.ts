@@ -83,7 +83,7 @@ export function useNetworkDevices() {
     queryKey: ['device-timeline'],
     queryFn: async () => {
       const { data } = await api.get('/inspection-center?limit=300');
-      const items = (data || []) as TimelineItem[];
+      const items = (Array.isArray(data) ? data : (data?.items || [])) as TimelineItem[];
       const map: Record<string, DeviceTimelineEntry> = {};
       items.forEach((item: TimelineItem) => {
         if (!item.device_id) return;

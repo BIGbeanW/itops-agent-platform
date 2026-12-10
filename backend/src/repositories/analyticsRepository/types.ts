@@ -13,9 +13,18 @@ export interface InspectionCenterCounts {
   failed: number;
 }
 
+export interface InspectionLinkage {
+  alertId: string | null;
+  deviceId: string | null;
+  deviceName: string | null;
+  /** 按告警查询时是否已匹配到设备。未传 alertId 时为 true，表示不是告警范围查询。 */
+  linked: boolean;
+}
+
 export interface InspectionCenterResult {
   results: Array<AnalyticsRow>;
   counts: InspectionCenterCounts;
+  linkage: InspectionLinkage;
 }
 
 export interface DeviceOverview {

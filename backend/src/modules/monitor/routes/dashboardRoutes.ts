@@ -89,7 +89,15 @@ router.get('/server-metrics', (req: Request, res: Response) => {
       ? req.query.serverId.trim()
       : undefined;
     const autoSelectLocal = req.query.autoSelectLocal === '1' || req.query.autoSelectLocal === 'true';
-    const data = dashboardCrudService.getServerMetrics(serverId, { autoSelectLocal });
+    const groupId = typeof req.query.groupId === 'string' && req.query.groupId.trim() !== ''
+      ? req.query.groupId.trim()
+      : undefined;
+    const localHints: string[] = [];
+    if (typeof req.query.localHint === 'string') localHints.push(req.query.localHint);
+    if (typeof req.headers.host === 'string') localHints.push(req.headers.host);
+    const forwarded = req.headers['x-forwarded-host'];
+    if (typeof forwarded === 'string') localHints.push(forwarded.split(',')[0]);
+    const data = dashboardCrudService.getServerMetrics(serverId, { autoSelectLocal, localHints, groupId });
     res.json({ success: true, data });
   } catch (error) {
     logger.error('Server metrics error:', error);

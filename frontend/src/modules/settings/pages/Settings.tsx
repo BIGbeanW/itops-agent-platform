@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, Database, Shield, Brain, BookOpen, Network } from 'lucide-react';
+import { Bell, Database, Shield, Brain, BookOpen, Network, Palette, Info } from 'lucide-react';
 import clsx from 'clsx';
 import ModelSettings from './settings/ModelSettings';
 import NotificationSettings from '../../notification/pages/NotificationSettings';
@@ -17,6 +17,10 @@ import SecuritySettings from './settings/SecuritySettings';
 import GeneralSettings from './settings/GeneralSettings';
 import QAnythingSettings from './settings/QAnythingSettings';
 import ITopSyncSettings from './settings/ITopSyncSettings';
+import BrandSettings from './settings/BrandSettings';
+import About from './About';
+
+const TAB_IDS = ['models', 'qanything', 'notifications', 'database', 'itop', 'security', 'brand', 'about'];
 
 interface TabDef {
   id: string;
@@ -27,13 +31,20 @@ interface TabDef {
 export default function Settings() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState('models');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (searchParams.get('changePassword') === 'true') return 'security';
+    const tab = searchParams.get('tab');
+    return tab && TAB_IDS.includes(tab) ? tab : 'models';
+  });
 
   // 如果是强制修改密码，自动切换到安全设置标签
   useEffect(() => {
     if (searchParams.get('changePassword') === 'true') {
       setActiveTab('security');
+      return;
     }
+    const tab = searchParams.get('tab');
+    if (tab && TAB_IDS.includes(tab)) setActiveTab(tab);
   }, [searchParams]);
 
   const tabs: TabDef[] = [
@@ -43,6 +54,8 @@ export default function Settings() {
     { id: 'database', name: t('settings.backup'), icon: Database },
     { id: 'itop', name: 'iTop CMDB', icon: Network },
     { id: 'security', name: t('settings.security'), icon: Shield },
+    { id: 'brand', name: '系统信息', icon: Palette },
+    { id: 'about', name: '关于', icon: Info },
   ];
 
   return (
@@ -54,10 +67,10 @@ export default function Settings() {
         </div>
 
         <div className="bg-surface rounded-xl border border-border overflow-hidden">
-          <div className="flex">
-            {/* 左侧导航 */}
-            <div className="w-64 border-r border-border p-4">
-              <nav className="space-y-1">
+          <div className="flex flex-col xl:flex-row">
+            {/* 页签 */}
+            <div className="xl:w-64 border-b xl:border-b-0 xl:border-r border-border p-4">
+              <nav className="flex flex-wrap gap-1 xl:flex-col">
                 {tabs.map((tab) => {
                   const Icon = tab.icon;
                   return (
@@ -65,7 +78,7 @@ export default function Settings() {
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
                       className={clsx(
-                        'w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all',
+                        'flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all xl:w-full',
                         activeTab === tab.id
                           ? 'bg-primary text-white'
                           : 'text-text-secondary hover:bg-background'
@@ -80,7 +93,7 @@ export default function Settings() {
             </div>
 
             {/* 右侧内容 */}
-            <div className="flex-1 p-6">
+            <div className="flex-1 min-w-0 p-6">
               {activeTab === 'models' && <ModelSettings />}
               {activeTab === 'qanything' && <QAnythingSettings />}
               {activeTab === 'notifications' && <NotificationSettings />}
@@ -99,97 +112,10 @@ export default function Settings() {
                   <GeneralSettings />
                 </div>
               )}
+              {activeTab === 'brand' && <BrandSettings />}
+              {activeTab === 'about' && <About />}
             </div>
           </div>
-        </div>
-
-        {/* 社区 & 微信群 */}
-        <CommunitySection />
-      </div>
-    </div>
-  );
-}
-
-/** 社区 & 微信群信息区块 */
-function CommunitySection() {
-  return (
-    <div className="bg-surface rounded-xl border border-border overflow-hidden">
-      <div className="relative p-6">
-        {/* 微信名片 — 右上角 */}
-        <div className="absolute top-10 right-5 flex flex-col items-center z-10">
-          <img
-            src="/wechaterweima.png"
-            alt="微信公众号名片"
-            className="rounded-md"
-            style={{ width: '560px', height: 'auto', objectFit: 'contain' }}
-          />
-          <span className="text-sm text-text-muted mt-4 text-center leading-tight">
-            扫码关注公众号，加入项目交流群
-          </span>
-        </div>
-
-        {/* 标题 + 简介 — 避开右侧名片 */}
-        <h3 className="text-lg font-semibold text-text-primary mb-1 pr-[600px]">加入社区</h3>
-        <p className="text-sm text-text-secondary mb-4 pr-[600px]">
-          因兴趣和热爱相聚，一起打造好用的开源 AI 运维平台
-        </p>
-
-        {/* 上方简短信息 — 避开右侧名片 */}
-        <div className="text-sm text-text-secondary leading-relaxed space-y-2 mb-4 pr-[600px]">
-          <p>
-            👋 欢迎加入 <span className="text-text-primary font-medium">AIOps Agent Platform</span> 项目群，最新代码在{' '}
-            <code className="bg-bg-muted px-1.5 py-0.5 rounded text-xs font-mono">dev</code> 分支。
-          </p>
-          <div className="space-y-1">
-            <p>
-              ✨ 在线演示：
-              <a href="https://agentdemo-0mwug01t6.maozi.io/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                agentdemo-0mwug01t6.maozi.io
-              </a>
-            </p>
-            <p>
-              📚 文档手册：
-              <a href="https://aiopsdoc-0mwug01t6.maozi.io/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                aiopsdoc-0mwug01t6.maozi.io
-              </a>
-            </p>
-          </div>
-        </div>
-
-        {/* 下方长内容 — 避开右侧名片 */}
-        <div className="text-sm text-text-secondary leading-relaxed space-y-3 pr-[600px]">
-          <div>
-            <p className="text-text-primary font-medium mb-1">💡 开发初心</p>
-            <p>
-              开发这个项目的初心不是为了利益，是为了解放运维。趁着 AI
-              的东风，真正把 AI
-              和运维的场景落地，帮大家从繁琐、重复、无意义的工作里解放出来。做一个真正好用、能解决实际问题的免费开源平台，让大家可以多陪陪家人，多做点自己真正喜欢的事。
-            </p>
-            <p className="mt-2 text-orange-600 dark:text-orange-400 font-medium">
-              ⚠️ 注意：不允许闭源二次开发、打包销售、SaaS 化运营等商业用途，承诺永久开源！
-            </p>
-          </div>
-
-          <div className="space-y-1">
-            <p>💡 所有想法、建议、需求、Bug，统一到这里提：</p>
-            <p>
-              <a href="https://github.com/qinshihu/itops-agent-platform/issues" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                github.com/qinshihu/itops-agent-platform/issues
-              </a>
-            </p>
-          </div>
-
-          <div className="space-y-1 text-text-muted">
-            <p>
-              • 所有二开请基于最新 <code className="bg-bg-muted px-1 py-0.5 rounded text-xs font-mono">dev</code> 分支开发，统一接口与界面风格
-            </p>
-            <p>• 所有需求、bug、建议统一提在 GitHub Issues，群内只做讨论</p>
-            <p>• 提交代码：Fork 仓库 → 开发 → 提 PR</p>
-          </div>
-
-          <p className="text-text-muted italic">
-            每行代码、每个反馈、每条建议，都在让这个项目变得更好。我们素未谋面，却能凭着兴趣热爱共同的想法一起创造有价值有意义的东西。学习成长，做好一件事，期待每一位同行的参与！
-          </p>
         </div>
       </div>
     </div>

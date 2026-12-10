@@ -54,8 +54,6 @@ export default function Servers() {
     showSshKeyDropdown, setShowSshKeyDropdown,
     groupFormData, setGroupFormData, editingGroup, setEditingGroup,
     importData, setImportData, importResult,
-    // Sidebar — showGroups, setShowGroups,
-    showGroups, setShowGroups,
     // Tags — tagDropdownOpen, setTagDropdownOpen, tagInputRef, tagDropdownRef,
     tagDropdownOpen, setTagDropdownOpen, tagInputRef, tagDropdownRef,
     // Compliance options
@@ -135,8 +133,6 @@ export default function Servers() {
           onSelectTag={setSelectedTag}
           selectedGroupId={selectedGroupId}
           onSelectGroupId={setSelectedGroupId}
-          showGroups={showGroups}
-          onToggleGroups={() => setShowGroups(!showGroups)}
           isCollecting={isCollecting}
           isCollectingMetrics={isCollectingMetrics}
           onCollectAll={handleCollectAll}

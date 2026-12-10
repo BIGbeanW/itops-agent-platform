@@ -21,22 +21,22 @@ export function ServerDeleteConfirmModal({
       onClick={onClose}
     >
       <div
-        className="bg-gradient-to-br from-surface/70 to-background/70 backdrop-blur-xl rounded-xl p-6 w-full max-w-md mx-4 border border-red-500/20"
+        className="bg-white dark:bg-surface rounded-xl p-6 w-full max-w-md mx-4 border border-border shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-lg font-bold text-red-400 mb-4 flex items-center gap-2">
+        <h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-4 flex items-center gap-2">
           <AlertTriangle className="w-5 h-5" />
           删除服务器
         </h3>
-        <p className="text-text-secondary mb-6">
+        <p className="text-text-primary mb-6">
           确定要删除服务器{' '}
-          <span className="text-text-primary font-medium">{serverName}</span>{' '}
+          <span className="font-semibold">{serverName}</span>{' '}
           吗？此操作不可撤销。
         </p>
         <div className="flex gap-3">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-2 bg-surface border border-border text-text-primary rounded-lg hover:bg-background transition-colors"
+            className="flex-1 px-4 py-2 bg-background border border-border text-text-primary rounded-lg hover:bg-secondary transition-colors"
           >
             取消
           </button>

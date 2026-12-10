@@ -7,6 +7,7 @@ interface GroupTreeProps {
   level?: number;
   selectedGroupId: string | null;
   onSelectGroup: (id: string | null) => void;
+  managing?: boolean;
   onEditGroup?: (group: ServerGroup) => void;
   onDeleteGroup?: (group: ServerGroup) => void;
 }
@@ -16,6 +17,7 @@ export function GroupTree({
   level = 0,
   selectedGroupId,
   onSelectGroup,
+  managing = false,
   onEditGroup,
   onDeleteGroup,
 }: GroupTreeProps) {
@@ -38,36 +40,45 @@ export function GroupTree({
               <ChevronRight className="w-3 h-3 flex-shrink-0" />
             )}
             <FolderTree className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="truncate">{group.name}</span>
-            <span className="ml-auto flex items-center gap-1">
-            {group.server_count !== undefined && group.server_count > 0 && (
-              <span className="text-xs text-text-secondary">({group.server_count})</span>
+            <span className="group/name relative min-w-0">
+              <span className="block truncate">{group.name}</span>
+              <span className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden whitespace-nowrap rounded border border-border bg-surface px-2 py-1 text-xs text-text-secondary shadow-sm group-hover/name:block">
+                点击分组筛选服务器
+              </span>
+            </span>
+            {managing && (
+              <span className="flex items-center gap-0.5 flex-shrink-0">
+                {onEditGroup && (
+                  <button
+                    type="button"
+                    title="编辑"
+                    className="p-0.5 rounded text-text-secondary hover:text-text-primary hover:bg-background"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onEditGroup(group);
+                    }}
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                )}
+                {onDeleteGroup && (
+                  <button
+                    type="button"
+                    title="删除"
+                    className="p-0.5 rounded text-text-secondary hover:text-status-failed hover:bg-background"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteGroup(group);
+                    }}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
             )}
-              {onEditGroup && (
-                <button
-                  type="button"
-                  title="编辑分组"
-                  className="p-1 rounded hover:bg-background"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEditGroup(group);
-                  }}
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-              )}
-              {onDeleteGroup && (
-                <button
-                  type="button"
-                  title="删除分组"
-                  className="p-1 rounded hover:bg-background"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteGroup(group);
-                  }}
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+            <span className="ml-auto flex items-center">
+              {group.server_count !== undefined && group.server_count > 0 && (
+                <span className="text-xs text-text-secondary">({group.server_count})</span>
               )}
             </span>
           </div>
@@ -77,6 +88,7 @@ export function GroupTree({
               level={level + 1}
               selectedGroupId={selectedGroupId}
               onSelectGroup={onSelectGroup}
+              managing={managing}
               onEditGroup={onEditGroup}
               onDeleteGroup={onDeleteGroup}
             />

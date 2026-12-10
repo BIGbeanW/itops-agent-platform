@@ -124,7 +124,9 @@ export interface ServerMetricsData {
     name: string;
     hostname: string;
     is_local: boolean;
+    group_ids?: string[];
   }>;
+  selected_group_id?: string;
 }
 
 export interface RemediationStats {

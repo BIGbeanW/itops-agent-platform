@@ -64,6 +64,7 @@
     "users": "User Management",
     "backups": "Backup Settings",
     "settings": "Settings",
+    "about": "About",
     "dbConnections": "DB Connections",
     "aiModels": "AI Models",
     "agents": "Agent Management",

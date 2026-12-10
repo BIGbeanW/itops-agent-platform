@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { User, AlertCircle, Globe, Lock, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { brandLogoSrc, useBrand } from '../../../contexts/BrandContext';
 import { authApi } from '../api';
 import { getAxiosErrorMessage } from '@/lib/errorHandler';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const brand = useBrand();
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -57,12 +61,12 @@ export default function Login() {
           {/* Logo和标题 */}
           <div className="text-center mb-10">
             <div className="inline-flex items-center justify-center w-24 h-24 rounded-3xl bg-white/10 backdrop-blur-xl border border-white/20 mb-6 shadow-2xl overflow-hidden">
-              <img src="/logo.jpg" alt="Logo" className="w-full h-full object-contain" />
+              <img src={brandLogoSrc(brand)} alt="Logo" className="w-full h-full object-contain" />
             </div>
             <h1 className="text-3xl font-bold text-white mb-2 tracking-tight">
-              AIOps Agent Platform
+              {brand.title}
             </h1>
-            <p className="text-slate-300 text-sm tracking-wide">多Agent自动化平台</p>
+            <p className="text-slate-300 text-sm tracking-wide">{brand.subtitle || t('app.subtitle')}</p>
           </div>
 
           {/* 登录卡片 */}
@@ -151,9 +155,8 @@ export default function Login() {
           </div>
         </div>
 
-        {/* 底部版权和链接 - 固定在底部偏上 */}
         <div className="py-8">
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex items-center justify-center">
             <a
               href="https://www.zjzwfw.cloud/"
               target="_blank"
@@ -163,8 +166,6 @@ export default function Login() {
               <Globe className="w-4 h-4" />
               <span className="text-sm">www.zjzwfw.cloud</span>
             </a>
-            <span className="text-slate-500 text-sm">•</span>
-            <p className="text-slate-400 text-sm">© 2026 AIOps Agent Platform</p>
           </div>
         </div>
       </div>

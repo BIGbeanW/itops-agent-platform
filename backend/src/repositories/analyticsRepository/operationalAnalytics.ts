@@ -3,6 +3,7 @@
  * 对应 dashboardRoutes.ts + reportRoutes.ts
  */
 
+import * as os from 'os';
 import db from '../../models/database';
 import type {
   AnalyticsRow,
@@ -209,38 +210,103 @@ export function getSlaStats(): SlaStats {
   };
 }
 
-/** 获取本机 hostname，用于 big-screen 默认展示"自身" */
-import * as os from 'os';
-function getLocalHostname(): string {
-  try {
-    return os.hostname();
-  } catch {
-    return '';
+/** 识别本机：进程所在机器的地址，以及用户打开页面时用的地址。 */
+function hostKey(value: string | null | undefined): string {
+  if (!value) return '';
+  let v = value.trim().toLowerCase();
+  if (!v) return '';
+  if (v.startsWith('[') && v.includes(']')) {
+    v = v.slice(1, v.indexOf(']'));
+  } else if (/:\d+$/.test(v) && v.indexOf(':') === v.lastIndexOf(':')) {
+    v = v.replace(/:\d+$/, '');
   }
+  return v;
+}
+
+function descendantGroupIds(
+  rootId: string,
+  groups: Array<{ id: string; parent_id: string | null }>,
+): Set<string> {
+  const children = new Map<string, string[]>();
+  groups.forEach((group) => {
+    if (!group.parent_id) return;
+    const list = children.get(group.parent_id) || [];
+    list.push(group.id);
+    children.set(group.parent_id, list);
+  });
+  const ids = new Set<string>();
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (ids.has(id)) continue;
+    ids.add(id);
+    (children.get(id) || []).forEach((childId) => stack.push(childId));
+  }
+  return ids;
+}
+
+function localHostKeys(extra: string[] = []): Set<string> {
+  const keys = new Set<string>();
+  const add = (value?: string | null) => {
+    const key = hostKey(value);
+    if (!key || key === 'localhost' || key === '127.0.0.1' || key === '::1' || key === '0.0.0.0') return;
+    keys.add(key);
+  };
+  try {
+    add(os.hostname());
+  } catch {
+    // 读不到主机名时只靠地址匹配
+  }
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const info of list || []) add(info.address);
+  }
+  extra.forEach(add);
+  return keys;
 }
 
 /** 服务器指标（最新值 + 30 分钟历史）
  * @param serverId 可选 - 传入则只返回该服务器数据；不传则返回所有启用服务器（聚合）
  * @param options.autoSelectLocal 可选 - 为 true 且 serverId 未指定时，自动选中本机服务器
+ * @param options.localHints 打开页面用的主机名或 IP，容器里 os.hostname() 对不上登记地址时靠它识别
+ * @param options.groupId 可选 - 只聚合该分组及其子分组下的服务器
  */
 export function getServerMetricsDashboard(
   serverId?: string,
-  options?: { autoSelectLocal?: boolean },
+  options?: { autoSelectLocal?: boolean; localHints?: string[]; groupId?: string },
 ): ServerMetricsDashboard & {
   selected_server_id?: string;
-  available_servers: Array<{ id: string; name: string; hostname: string; is_local: boolean }>;
+  selected_group_id?: string;
+  available_servers: Array<{
+    id: string;
+    name: string;
+    hostname: string;
+    is_local: boolean;
+    group_ids: string[];
+  }>;
 } {
-  const localHostname = getLocalHostname();
+  const localKeys = localHostKeys(options?.localHints);
 
-  // 加载所有启用服务器（含 hostname），用于下拉选择器
   const allEnabledServers = db
-    .prepare('SELECT id, name, hostname FROM servers WHERE enabled = 1 ORDER BY name LIMIT 10')
-    .all() as Array<{ id: string; name: string; hostname: string }>;
+    .prepare('SELECT id, name, hostname, ip_address FROM servers WHERE enabled = 1 ORDER BY name')
+    .all() as Array<{ id: string; name: string; hostname: string; ip_address: string | null }>;
+  const groupRows = db
+    .prepare('SELECT id, parent_id FROM server_groups')
+    .all() as Array<{ id: string; parent_id: string | null }>;
+  const mappingRows = db
+    .prepare('SELECT server_id, group_id FROM server_group_mapping')
+    .all() as Array<{ server_id: string; group_id: string }>;
+  const groupIdsByServer = new Map<string, string[]>();
+  mappingRows.forEach((row) => {
+    const list = groupIdsByServer.get(row.server_id) || [];
+    list.push(row.group_id);
+    groupIdsByServer.set(row.server_id, list);
+  });
   const availableServers = allEnabledServers.map((s) => ({
     id: s.id,
     name: s.name,
     hostname: s.hostname,
-    is_local: !!localHostname && s.hostname === localHostname,
+    is_local: localKeys.has(hostKey(s.hostname)) || localKeys.has(hostKey(s.ip_address)),
+    group_ids: groupIdsByServer.get(s.id) || [],
   }));
 
   // 解析最终要查询的 serverId
@@ -290,8 +356,12 @@ export function getServerMetricsDashboard(
     const historyRows = db
       .prepare(
         `
-      SELECT cpu_usage, memory_usage, disk_usage,
+      SELECT cpu_usage, memory_usage,
              COALESCE(network_in_mbps, 0) + COALESCE(network_out_mbps, 0) as network_value,
+             CASE
+               WHEN disk_read_mbps IS NULL AND disk_write_mbps IS NULL THEN NULL
+               ELSE COALESCE(disk_read_mbps, 0) + COALESCE(disk_write_mbps, 0)
+             END as disk_io,
              collected_at as timestamp
       FROM server_metrics
       WHERE server_id = ?
@@ -302,8 +372,8 @@ export function getServerMetricsDashboard(
       .all(targetServerId) as Array<{
       cpu_usage: number | null;
       memory_usage: number | null;
-      disk_usage: number | null;
       network_value: number;
+      disk_io: number | null;
       timestamp: string;
     }>;
 
@@ -341,18 +411,27 @@ export function getServerMetricsDashboard(
         value: h.network_value,
         timestamp: h.timestamp,
       })),
-      disk_history: historyRows.map((h) => ({
-        server_id: targetServer.id,
-        value: h.disk_usage ?? 0,
-        timestamp: h.timestamp,
-      })),
+      disk_history: historyRows
+        .filter((h) => h.disk_io !== null && h.disk_io !== undefined)
+        .map((h) => ({
+          server_id: targetServer.id,
+          value: h.disk_io as number,
+          timestamp: h.timestamp,
+        })),
       available_servers: availableServers,
       selected_server_id: targetServer.id,
     };
   }
 
-  // 聚合模式：所有服务器（原行为，向后兼容）
-  const enabledServers = allEnabledServers;
+  // 聚合模式：全部分组，或某一分组及其子分组
+  let enabledServers = allEnabledServers;
+  if (options?.groupId) {
+    const groupIds = descendantGroupIds(options.groupId, groupRows);
+    const memberIds = new Set(
+      mappingRows.filter((row) => groupIds.has(row.group_id)).map((row) => row.server_id),
+    );
+    enabledServers = allEnabledServers.filter((server) => memberIds.has(server.id));
+  }
 
   if (enabledServers.length === 0) {
     return {
@@ -416,8 +495,12 @@ export function getServerMetricsDashboard(
   const allHistory = db
     .prepare(
       `
-    SELECT server_id, cpu_usage, memory_usage, disk_usage,
+    SELECT server_id, cpu_usage, memory_usage,
            COALESCE(network_in_mbps, 0) + COALESCE(network_out_mbps, 0) as network_value,
+           CASE
+             WHEN disk_read_mbps IS NULL AND disk_write_mbps IS NULL THEN NULL
+             ELSE COALESCE(disk_read_mbps, 0) + COALESCE(disk_write_mbps, 0)
+           END as disk_io,
            collected_at as timestamp
     FROM server_metrics
     WHERE server_id IN (${idPlaceholders})
@@ -429,8 +512,8 @@ export function getServerMetricsDashboard(
     server_id: string;
     cpu_usage: number | null;
     memory_usage: number | null;
-    disk_usage: number | null;
     network_value: number;
+    disk_io: number | null;
     timestamp: string;
   }>;
 
@@ -444,7 +527,8 @@ export function getServerMetricsDashboard(
       cpuHistory.push({ server_id: h.server_id, value: h.cpu_usage, timestamp: h.timestamp });
     if (h.memory_usage !== null)
       memoryHistory.push({ server_id: h.server_id, value: h.memory_usage, timestamp: h.timestamp });
-    diskHistory.push({ server_id: h.server_id, value: h.disk_usage ?? 0, timestamp: h.timestamp });
+    if (h.disk_io !== null && h.disk_io !== undefined)
+      diskHistory.push({ server_id: h.server_id, value: h.disk_io, timestamp: h.timestamp });
     networkHistory.push({ server_id: h.server_id, value: h.network_value, timestamp: h.timestamp });
   });
 
@@ -456,6 +540,7 @@ export function getServerMetricsDashboard(
     network_history: networkHistory,
     disk_history: diskHistory,
     available_servers: availableServers,
+    selected_group_id: options?.groupId,
   };
 }
 

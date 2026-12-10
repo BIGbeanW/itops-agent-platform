@@ -2,7 +2,7 @@
  * BigScreenDashboard - Footer 状态栏（2026-07-21 拆分）
  *
  * 从原 BigScreenDashboard.tsx L884-904 抽出
- * Footer 显示：系统健康状态 + 数据刷新间隔 + 后端连接 + 版本信息
+ * Footer 显示：系统健康状态 + 数据刷新间隔 + 后端连接
  *
  * 拆分原则遵循 architecture.md §3.4.1 + 第 3 条「向后兼容的 import 路径」
  */
@@ -39,10 +39,6 @@ export default function BigScreenFooter({
           />
           {isStatsError ? '连接断开' : '连接正常'}
         </span>
-      </div>
-      <div className="flex items-center gap-4">
-        <span>AIOps Agent Platform v3.0.1</span>
-        <span>© 2026</span>
       </div>
     </footer>
   );

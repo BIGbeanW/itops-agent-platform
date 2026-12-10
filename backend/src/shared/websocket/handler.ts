@@ -101,7 +101,7 @@ export function setupWebSocket(io: SocketIOServer) {
     });
 
     // 容器日志订阅
-    socket.on('container:log:subscribe', (data: { containerId: string; tail?: number; timestamps?: boolean }, callback: (result: { roomId: string }) => void) => {
+    socket.on('container:log:subscribe', (data: { containerId: string; tail?: number; timestamps?: boolean }, callback?: (result: { roomId: string }) => void) => {
       const roomId = `log:${socket.id}:${data.containerId}:${Date.now()}`;
       socket.join(roomId);
       containerLogService.startLogStream(roomId, data.containerId, {
@@ -110,7 +110,7 @@ export function setupWebSocket(io: SocketIOServer) {
       }).catch((err: Error) => {
         logger.error(`Failed to start log stream for ${data.containerId}:`, err.message);
       });
-      callback({ roomId });
+      if (typeof callback === 'function') callback({ roomId });
       logger.info(`📜 Client ${socket.id} subscribed to logs of container ${data.containerId} (room: ${roomId})`);
     });
 

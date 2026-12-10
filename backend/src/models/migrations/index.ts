@@ -118,6 +118,8 @@ import v059DcPolymorphicFk from './v059_dc_polymorphic_fk';
 import v060AgentExecutionsArchive from './v060_agent_executions_archive';
 // === CMDB 同步表 v061 ===
 import v061CmdbSyncTables from './v061_cmdb_sync_tables';
+// === 磁盘读写速率 v062 ===
+import v062DiskIoMetrics from './v062_disk_io_metrics';
 
 // Helper: wrap sync up/down into async
 function wrapAsync(fn: (db: any) => void): (db: any) => Promise<void> {
@@ -374,6 +376,8 @@ export const ALL_MIGRATIONS: Migration[] = [
   v060AgentExecutionsArchive,
   // v061: CMDB 同步状态与日志表
   v061CmdbSyncTables,
+  // v062: 磁盘读写累计字节与区间速率
+  v062DiskIoMetrics,
 ];
 
 export function createMigrationManager(db: any): MigrationManager {

@@ -16,6 +16,25 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../../../lib/api';
 import type { Server, ServerGroup, CommandHistoryItem, ComplianceCheck } from '../types';
 
+function collectGroupIds(groups: ServerGroup[], targetId: string): Set<string> | null {
+  for (const group of groups) {
+    if (group.id === targetId) {
+      const ids = new Set<string>();
+      const walk = (node: ServerGroup) => {
+        ids.add(node.id);
+        node.children?.forEach(walk);
+      };
+      walk(group);
+      return ids;
+    }
+    if (group.children?.length) {
+      const found = collectGroupIds(group.children, targetId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 interface ServerActionsQueries {
   agents: any[] | undefined;
   sshKeys: any[] | undefined;
@@ -103,9 +122,12 @@ export function useServerActionsQueries(
 
   // 根据选中的标签或分组筛选服务器
   const safeServers = Array.isArray(servers) ? servers : [];
-  const filteredServers = selectedGroupId
+  const selectedGroupIds = selectedGroupId
+    ? collectGroupIds(groupsData || [], selectedGroupId) ?? new Set([selectedGroupId])
+    : null;
+  const filteredServers = selectedGroupIds
     ? safeServers.filter((server: Server) =>
-        (server.groups || []).some((g: { id: string; name: string }) => g.id === selectedGroupId),
+        (server.groups || []).some((g: { id: string; name: string }) => selectedGroupIds.has(g.id)),
       )
     : selectedTag
       ? safeServers.filter((server: Server) =>

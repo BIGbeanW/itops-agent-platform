@@ -9,6 +9,7 @@
 export type {
   InspectionCenterCounts,
   InspectionCenterResult,
+  InspectionLinkage,
   DeviceOverview,
   DashboardLinkageStats,
   InspectionHistoryTrend,
