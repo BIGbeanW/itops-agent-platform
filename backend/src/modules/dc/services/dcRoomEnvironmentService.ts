@@ -3,8 +3,8 @@
  *
  * 职责：定时采集机房温湿度、PDU 功率、馈线负载，写回 dc_rooms / dc_pdus / dc_power_feeds。
  *
- * 当前实现：模拟数据（带趋势的随机游走），保证总览页面有可见数据。
- * 真实接入：可在 `pollRoomEnvironment()` 内部替换 SNMP/IPMI/Modbus 调用。
+ * 温湿度没有实际采集时保持空值，不在这里编造。
+ * PUE 与功率仍是模拟游走。真实接入可替换为 SNMP/IPMI/Modbus。
  *
  * 启动/停止由 dcStatusService 协同管理（在 startDCStatusPush 中启动）。
  */
@@ -27,40 +27,24 @@ function walk(current: number, min: number, max: number, step: number): number {
 }
 
 /**
- * 机房温湿度模拟采集
- *   - 温度 18~28°C
- *   - 湿度 30~70%
- *   - PUE 1.2~1.8
- *   - 总功率随设备数推算
+ * 机房 PUE / 功率模拟。温湿度不写，没有实际读数就留空。
  */
 function pollRoomEnvironment() {
   try {
     const rooms = db.prepare(`
-      SELECT id, current_temperature, current_humidity, pue, total_power_kw
-      FROM dc_rooms
-    `).all() as Array<{
-      id: string;
-      current_temperature: number | null;
-      current_humidity: number | null;
-      pue: number;
-      total_power_kw: number;
-    }>;
+      SELECT id, pue FROM dc_rooms
+    `).all() as Array<{ id: string; pue: number }>;
 
     for (const r of rooms) {
-      const temp = walk(r.current_temperature ?? 24, 18, 28, 0.5);
-      const hum = walk(r.current_humidity ?? 50, 30, 70, 2);
       const pue = walk(r.pue || 1.45, 1.2, 1.8, 0.05);
-      // 按机柜 + 设备估算功率
       const rackCount = (db.prepare(
         'SELECT COUNT(*) as c FROM dc_racks WHERE room_id = ?'
       ).get(r.id) as { c: number }).c;
-      const totalPower = rackCount * 3.2; // 假设每机柜平均 3.2kW
+      const totalPower = rackCount * 3.2;
 
       db.prepare(`
-        UPDATE dc_rooms
-        SET current_temperature = ?, current_humidity = ?, pue = ?, total_power_kw = ?
-        WHERE id = ?
-      `).run(temp, hum, pue, totalPower, r.id);
+        UPDATE dc_rooms SET pue = ?, total_power_kw = ? WHERE id = ?
+      `).run(pue, totalPower, r.id);
     }
 
     if (rooms.length > 0) {

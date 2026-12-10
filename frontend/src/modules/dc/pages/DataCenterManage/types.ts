@@ -44,6 +44,7 @@ export interface Room {
   depth_m?: number;
   description?: string;
   sort_order?: number;
+  layout_config?: string;
 }
 
 export interface Rack {

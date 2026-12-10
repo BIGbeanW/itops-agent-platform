@@ -66,7 +66,16 @@ class RootCauseAnalysisService {
       let analysisResult;
 
       try {
-        analysisResult = await performLLMAnalysis(existing);
+        if (existing.alert_id) {
+          const alert = alertRepository.getById(existing.alert_id);
+          if (!alert) throw new Error('告警不存在');
+          const context = await collectContext(alert);
+          const llm = await analyzeWithLLM(alert, context);
+          if (!llm) throw new Error('LLM分析返回空结果');
+          analysisResult = llm;
+        } else {
+          analysisResult = await performLLMAnalysis(existing);
+        }
       } catch (llmError) {
         logger.info(`🔄 [RCA] LLM analysis failed, falling back to local rule engine: ${(llmError as Error).message}`);
         try {

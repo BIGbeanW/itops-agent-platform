@@ -143,14 +143,18 @@ export class SelfMonitorService {
           if (check.status === 'fail') {
             const existing = alertRepository.findActiveBySourceAndTitle('self_monitor', `自监控: ${key} 异常`);
 
-            if (!existing) {
-              alertRepository.createSimple({
+            const errorLogs = check.detail?.trim() || '未采集到日志';
+            const metadata = { error_detail: check.message, error_logs: errorLogs };
+            if (existing) {
+              alertRepository.updateContent(existing.id, check.message, metadata);
+            } else {
+              alertRepository.create({
                 id: randomUUID(),
-                title: `自监控: ${key} 异常`,
-                severity: 'high',
-                content: check.message,
                 source: 'self_monitor',
-                status: 'new',
+                severity: 'high',
+                title: `自监控: ${key} 异常`,
+                content: check.message,
+                metadata,
               });
               logger.warn(`🔄 [SelfMonitor] Created alert for: ${key}`);
             }

@@ -53,11 +53,11 @@ export const roomsRepo = {
 
   create(input: DcRoomCreateInput): void {
     db.prepare(`
-      INSERT INTO dc_rooms (id, name, label, description, width_m, depth_m, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO dc_rooms (id, name, label, description, width_m, depth_m, layout_config, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       input.id, input.name, input.label ?? '', input.description ?? '',
-      input.width_m ?? 20, input.depth_m ?? 15, input.sort_order ?? 0
+      input.width_m ?? 20, input.depth_m ?? 15, input.layout_config ?? '{}', input.sort_order ?? 0
     );
   },
 

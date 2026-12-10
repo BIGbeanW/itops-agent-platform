@@ -24,6 +24,14 @@ export const RCA_PROMPT = `你是一个IT运维根因分析专家。请根据以
 ## 知识库匹配
 {knowledge_matches}
 
+## 错误详情
+{error_detail}
+
+## 错误日志
+{error_logs}
+
+如果错误日志是「未采集到日志」，只依据告警文本和错误详情分析，并在 evidence 中写明「依据只有告警文本」。
+
 请分析上述信息，找出故障的根本原因。输出必须是有效的JSON格式，结构如下：
 
 \`\`\`json

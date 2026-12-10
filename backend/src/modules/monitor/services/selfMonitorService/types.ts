@@ -13,6 +13,8 @@ export interface MonitorCheck {
   latencyMs?: number;
   value?: number;
   threshold?: number;
+  /** 检查附带的错误原文，仅 errors 检查使用 */
+  detail?: string;
 }
 
 /** 自监控服务的整体报告 */

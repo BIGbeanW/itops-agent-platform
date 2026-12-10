@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Form, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import api from '../../../../lib/api';
+import { layoutWithRows } from '../../roomLayout';
 import type { Room, Rack, Slot, PDU, LifecycleRecord, OverviewData, Manufacturer, DeviceTypeInfo, PowerPanel, PowerFeed, Cable, DeviceSummary, DeviceGroup } from './types';
 
 interface ExportData {
@@ -74,6 +75,8 @@ export default function useDataCenter() {
   const [roomSearch, setRoomSearch] = useState('');
   const [rackSearch, setRackSearch] = useState('');
   const [rackStatusFilter, setRackStatusFilter] = useState('');
+  const [rackRoomFilter, setRackRoomFilter] = useState('');
+  const [slotRoomFilter, setSlotRoomFilter] = useState('');
 
   // ===== 初始加载 =====
   const loadAll = useCallback(async () => {
@@ -211,11 +214,16 @@ export default function useDataCenter() {
   const saveRoom = async () => {
     try {
       const values = await roomForm.validateFields();
+      const { rack_rows, ...rest } = values;
+      const payload = {
+        ...rest,
+        layout_config: layoutWithRows(editingRoom?.layout_config, rack_rows),
+      };
       if (editingRoom) {
-        await api.put(`/dc/rooms/${editingRoom.id}`, values);
+        await api.put(`/dc/rooms/${editingRoom.id}`, payload);
         message.success('机房更新成功');
       } else {
-        await api.post('/dc/rooms', values);
+        await api.post('/dc/rooms', payload);
         message.success('机房创建成功');
       }
       setRoomModalOpen(false);
@@ -428,6 +436,8 @@ export default function useDataCenter() {
     roomSearch, setRoomSearch,
     rackSearch, setRackSearch,
     rackStatusFilter, setRackStatusFilter,
+    rackRoomFilter, setRackRoomFilter,
+    slotRoomFilter, setSlotRoomFilter,
     // NetBox 资源已抽离到 useNetboxResources
 
     // 操作

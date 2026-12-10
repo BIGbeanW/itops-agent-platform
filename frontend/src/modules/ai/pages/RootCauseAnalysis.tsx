@@ -134,6 +134,15 @@ export default function RootCauseAnalysisPage() {
     },
   });
 
+  const evidenceQuery = useQuery({
+    queryKey: ['alert-error-evidence', alertId],
+    enabled: Boolean(alertId),
+    queryFn: async () => {
+      const { data } = await api.get(`/alerts/${alertId}/error-evidence`);
+      return data as { errorDetail: string; errorLogs: string };
+    },
+  });
+
   const focusRca = linkedQuery.isSuccess
     ? (linkedQuery.data ?? null)
     : ((runForAlert.data as RootCauseAnalysis | undefined) ?? null);
@@ -195,7 +204,7 @@ export default function RootCauseAnalysisPage() {
           <div>
             <h1 className="text-2xl font-bold text-text-primary">故障根因分析</h1>
             <p className="text-text-secondary mt-1">
-              {alertId ? '根据当前告警的标题和内容直接分析根因' : '自动分析告警的根本原因，提供解决方案'}
+              {alertId ? '根据告警的错误详情和错误日志分析根因' : '自动分析告警的根本原因，提供解决方案'}
             </p>
           </div>
           <button
@@ -235,10 +244,25 @@ export default function RootCauseAnalysisPage() {
                 </div>
               )}
             </div>
+            {evidenceQuery.data && (
+              <div className="space-y-3 mb-4">
+                <div>
+                  <p className="text-xs font-medium text-text-secondary mb-1">错误详情</p>
+                  <pre className="text-xs text-text-primary bg-background border border-border rounded-lg p-3 whitespace-pre-wrap break-words max-h-40 overflow-auto">{evidenceQuery.data.errorDetail}</pre>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-text-secondary mb-1">错误日志</p>
+                  <pre className="text-xs text-text-primary bg-background border border-border rounded-lg p-3 whitespace-pre-wrap break-words max-h-40 overflow-auto">{evidenceQuery.data.errorLogs}</pre>
+                  {evidenceQuery.data.errorLogs === '未采集到日志' && (
+                    <p className="mt-1 text-xs text-text-secondary">没有日志，本次分析依据只有告警文本。</p>
+                  )}
+                </div>
+              </div>
+            )}
             {focusBusy && (
               <div className="flex items-center gap-2 text-sm text-text-secondary py-6">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                正在根据告警标题和内容分析根因…
+                正在根据错误详情和错误日志分析根因…
               </div>
             )}
             {!focusBusy && focusError && (

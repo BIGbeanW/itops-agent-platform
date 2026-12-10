@@ -1,5 +1,6 @@
-import { Button, Modal, Form, Input, Select as _Select, Tag, Space, Popconfirm, Table, InputNumber } from 'antd';
+import { Button, Modal, Form, Input, Select, Tag, Space, Popconfirm, Table, InputNumber } from 'antd';
 import { Edit, Trash2, Search } from 'lucide-react';
+import { rackRowsOf } from '../../roomLayout';
 import type useDataCenter from './useDataCenter';
 import type { Room } from './types';
 
@@ -22,10 +23,20 @@ export default function RoomManagement({ dc }: Props) {
     { title: '尺寸', key: 'size', render: (_: unknown, r: Room) => `${r.width_m || 20}m × ${r.depth_m || 15}m` },
     { title: '排序', dataIndex: 'sort_order', key: 'sort_order' },
     {
+      title: '排列', key: 'rows', render: (_: unknown, r: Room) => {
+        const rows = rackRowsOf(r.layout_config);
+        return rows ? `${rows} 排` : '自动';
+      },
+    },
+    {
       title: '操作', key: 'action', render: (_: unknown, rec: Room) => (
         <Space>
           <Button type="link" size="small" icon={<Edit size={14} />}
-            onClick={() => { dc.setEditingRoom(rec); dc.roomForm.setFieldsValue(rec); dc.setRoomModalOpen(true); }}>编辑</Button>
+            onClick={() => {
+              dc.setEditingRoom(rec);
+              dc.roomForm.setFieldsValue({ ...rec, rack_rows: rackRowsOf(rec.layout_config) });
+              dc.setRoomModalOpen(true);
+            }}>编辑</Button>
           <Popconfirm title="确定删除?" onConfirm={() => dc.deleteRoom(rec.id)}>
             <Button type="link" size="small" danger icon={<Trash2 size={14} />}>删除</Button>
           </Popconfirm>
@@ -66,11 +77,20 @@ export default function RoomManagement({ dc }: Props) {
           <Form.Item name="description" label="描述">
             <Input.TextArea rows={2} placeholder="可选描述信息" />
           </Form.Item>
-          <Space className="w-full" style={{ display: 'flex' }}>
-            <Form.Item name="width_m" label="宽度(m)"><InputNumber min={1} step={1} /></Form.Item>
-            <Form.Item name="depth_m" label="深度(m)"><InputNumber min={1} step={1} /></Form.Item>
-            <Form.Item name="sort_order" label="排序"><InputNumber min={0} step={1} /></Form.Item>
-          </Space>
+          <div className="grid grid-cols-2 gap-3">
+            <Form.Item name="width_m" label="宽度(m)"><InputNumber min={1} step={1} style={{ width: '100%' }} /></Form.Item>
+            <Form.Item name="depth_m" label="深度(m)"><InputNumber min={1} step={1} style={{ width: '100%' }} /></Form.Item>
+          </div>
+          <Form.Item name="sort_order" label="排序">
+            <InputNumber min={0} step={1} style={{ width: 160 }} placeholder="数字越小越靠前" />
+          </Form.Item>
+          <Form.Item name="rack_rows" label="排列规则" extra="数字孪生里该机房的机柜排数。不选则自动，机柜较多时为三排">
+            <Select allowClear placeholder="自动（三排）" style={{ width: 200 }}>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <Select.Option key={n} value={n}>{n} 排</Select.Option>
+              ))}
+            </Select>
+          </Form.Item>
         </Form>
       </Modal>
     </>

@@ -62,16 +62,20 @@ export interface CommandTemplates {
 // ── Linux ──
 const LinuxTemplates: CommandTemplates = {
   info: {
-    os: "cat /etc/os-release 2>/dev/null | grep '^PRETTY_NAME=' | cut -d'=' -f2 | tr -d '\"' || cat /etc/redhat-release 2>/dev/null || uname -o",
+    // 管道最后一条命令成功时，|| 不会走到 redhat-release。CentOS 6 没有 os-release，结果会变成空。
+    os: "if [ -f /etc/os-release ]; then awk -F= '/^PRETTY_NAME=/{gsub(/\"/,\"\",$2); print $2; exit}' /etc/os-release; elif [ -f /etc/redhat-release ]; then cat /etc/redhat-release; else uname -sr; fi",
     cpu_cores: "nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo 0",
-    memory_gb: "free -g 2>/dev/null | awk '/^Mem:/{print $2}' || echo 0",
+    memory_gb: "awk '/^MemTotal:/{printf \"%.1f\", $2/1048576}' /proc/meminfo 2>/dev/null || echo 0",
     disk_gb: "df -BG 2>/dev/null | awk '/^\\//{sum+=$2}END{print int(sum)}' || echo 0",
     ip_address: "hostname -I 2>/dev/null | awk '{print $1}' || echo ''",
   },
   metrics: {
-    cpu_usage: "top -bn1 | grep 'Cpu(s)' | awk '{print 100 - $8}' || mpstat 2>/dev/null | tail -1 | awk '{print 100 - $NF}' || echo 0",
-    memory: "free -m | awk '/^Mem:/{printf \"%.1f %.1f %.1f\", $2/1024, $3/1024, $3*100/$2}'",
-    disk: "df -m --output=source,size,used,pcent / 2>/dev/null | tail -1 | awk '{print $2/1024, $3/1024, $4}' || df -BM / | tail -1 | awk '{print $2, $3, $5}'",
+    // /proc/stat 两拍之差。CentOS 6 的 top 把 idle 放在第 5 列，按第 8 列去减会得到 100%。
+    cpu_usage: "a=$(awk '/^cpu /{print $2+$3+$4+$7+$8+$9,$2+$3+$4+$5+$6+$7+$8+$9}' /proc/stat); sleep 1; b=$(awk '/^cpu /{print $2+$3+$4+$7+$8+$9,$2+$3+$4+$5+$6+$7+$8+$9}' /proc/stat); printf '%s %s\\n' \"$a\" \"$b\" | awk '{d=$4-$2; if(d<=0) print 0; else printf \"%.1f\", ($3-$1)*100/d}'",
+    // 有 MemAvailable 用它；CentOS 6 没有这一项，改用总内存减空闲、缓冲和缓存。
+    memory: "awk '/^MemTotal:/{t=$2} /^MemFree:/{f=$2} /^Buffers:/{b=$2} /^Cached:/{c=$2} /^MemAvailable:/{a=$2} END {if (t<=0) {print \"0 0 0\"; exit} u=(a>0?t-a:t-f-b-c); if (u<0) u=0; printf \"%.1f %.1f %.1f\", t/1048576, u/1048576, u*100/t}' /proc/meminfo",
+    // --output 是 coreutils 8.21 才有的，CentOS 6 不认识。管道里 awk 仍会成功，后面的备用命令不会执行，磁盘会被记成 0。
+    disk: "df -P -k / | awk 'NR>1 {printf \"%.1f %.1f %.1f\", $2/1048576, $3/1048576, $5+0; exit}'",
     // 整盘累计读写字节（扇区按 512 字节计）。分区和 dm 设备不计入，避免和物理盘重复。速率由相邻两次采集相减得到。
     disk_io: "awk '{name=$3; if (name ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/) {rd += $6; wr += $10}} END {printf \"%.0f %.0f\", (rd+0)*512, (wr+0)*512}' /proc/diskstats || echo 0 0",
     // 默认路由网卡的 1 秒字节差，单位 MB/s。/proc/net/dev 是累计字节，不能直接当速率。保留 4 位小数，避免小流量被收成 0。
@@ -81,13 +85,13 @@ const LinuxTemplates: CommandTemplates = {
   },
   compliance: {
     cpu: 'top -bn1 | head -20',
-    memory: 'free -h && cat /proc/meminfo | head -20',
+    memory: 'free -m; echo; head -20 /proc/meminfo',
     disk: 'df -h && du -sh /* 2>/dev/null | sort -rh | head -20',
     network: 'ip addr && netstat -tulpn 2>/dev/null || ss -tulpn',
     users: "cat /etc/passwd | cut -d: -f1,3,6,7",
     services: 'systemctl list-units --type=service --state=running 2>/dev/null || service --status-all 2>&1 | grep "+"',
     uptime: 'uptime && w',
-    os_info: 'cat /etc/os-release && uname -a',
+    os_info: 'cat /etc/redhat-release 2>/dev/null || cat /etc/os-release 2>/dev/null; uname -a',
   },
   security: {
     listening_ports: 'ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null || echo "unavailable"',

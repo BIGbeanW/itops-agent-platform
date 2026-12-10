@@ -42,6 +42,21 @@ class WorkflowProviderRegistry {
 
 export const workflowProviderRegistry = new WorkflowProviderRegistry();
 
+function workflowFailureText(context: Record<string, any>): string {
+  const lines: string[] = [];
+  if (typeof context.stderr === 'string' && context.stderr.trim()) lines.push(context.stderr.trim());
+  if (typeof context.error === 'string' && context.error.trim()) lines.push(context.error.trim());
+  const results = context.nodeResults;
+  if (results && typeof results === 'object') {
+    for (const [nodeId, result] of Object.entries(results as Record<string, { status?: string; error?: string; output?: string }>)) {
+      if (result?.status !== 'failed') continue;
+      const output = String(result.output || '').slice(-400);
+      lines.push(`失败节点 ${nodeId}: ${result.error || '失败'}${output ? `\n${output}` : ''}`);
+    }
+  }
+  return lines.join('\n').slice(0, 8000);
+}
+
 // 预注册一些基础 Provider
 (() => {
   try {
@@ -216,17 +231,22 @@ export const workflowProviderRegistry = new WorkflowProviderRegistry();
       execute: async (config, context) => {
         logger.info(`🔔 Triggering alert: ${config.title}`, context);
         try {
-          // 插入告警到数据库
           const id = randomUUID();
+          const failureText = workflowFailureText(context);
+          const content = [config.content, failureText].filter(Boolean).join('\n\n');
           alertRepository.createSimple({
             id,
             title: config.title,
             severity: config.severity,
-            content: config.content,
+            content,
             source: config.source || 'workflow',
             status: 'open',
+            related_task_id: typeof context.taskId === 'string' ? context.taskId : null,
+            metadata: failureText
+              ? { error_detail: failureText, stderr: context.stderr, error: context.error }
+              : undefined,
           });
-          
+
           return { success: true, alertId: id };
         } catch (error) {
           logger.error('❌ 触发告警失败:', error);

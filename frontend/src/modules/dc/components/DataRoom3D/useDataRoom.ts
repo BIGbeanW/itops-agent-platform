@@ -3,11 +3,13 @@ import { logger } from '@/lib/logger';
 import api from '../../../../lib/api';
 import { useSocketIO } from '../../../../lib/useSocketIO';
 import type { DCStatusPayload } from '../../../../lib/useSocketIO';
+import { rackRowsOf } from '../../roomLayout';
 import type { Rack3D, SlotInfo, OverviewData, AlertItem } from './types';
 
 interface RawSlotItem {
+  id?: string;
   rack_id: string;
-  slot_id: string;
+  slot_id?: string;
   start_u: number;
   end_u: number;
   device_name?: string;
@@ -23,6 +25,9 @@ interface RawSlotItem {
 interface RawRackItem {
   id: string;
   name: string;
+  room_id?: string;
+  room_name?: string;
+  room_label?: string;
   row_number?: number;
   total_u?: number;
   used_u?: number;
@@ -76,7 +81,7 @@ export default function useDataRoom(): UseDataRoomReturn {
     const load = async () => {
       // 真实接口路径：/dc/slots/batch（不是 /dc/batch-slots）
       try {
-        const [ovRes, rackRes, slotsRes] = await Promise.all([
+        const [ovRes, rackRes, slotsRes, roomRes] = await Promise.all([
           api.get('/dc/overview').catch((err: unknown) => {
             const status = (err as { response?: { status?: number } })?.response?.status;
             const url = (err as { config?: { url?: string } })?.config?.url;
@@ -95,6 +100,10 @@ export default function useDataRoom(): UseDataRoomReturn {
             logger.warn(`[useDataRoom] /dc/slots/batch 失败: status=${status}`);
             return { data: { data: { slots: [], racks: [], rooms: [] } } };
           }),
+          api.get('/dc/rooms').catch((err: unknown) => {
+            logger.warn('[useDataRoom] /dc/rooms 失败', err);
+            return { data: [] };
+          }),
         ]);
 
         if (cancelled) return;
@@ -103,13 +112,15 @@ export default function useDataRoom(): UseDataRoomReturn {
         setOverview(ov);
         setIsReal(true);
 
-        // 按机柜分组 U 位（/dc/slots/batch 返回 { slots, racks, rooms }）
-        const slotsData = ((slotsRes.data?.data?.slots ?? slotsRes.data?.data ?? []) as RawSlotItem[]);
+        // 拦截器已拆掉 { success, data }，这里拿到的就是 { slots, racks, rooms }
+        const batchBody = (slotsRes.data?.slots ? slotsRes.data : (slotsRes.data?.data ?? {})) as { slots?: RawSlotItem[] };
+        const slotsData = batchBody.slots ?? [];
         const slotsByRack: Record<string, SlotInfo[]> = {};
         for (const s of slotsData) {
+          if (!s.rack_id || !s.start_u || !s.end_u) continue;
           if (!slotsByRack[s.rack_id]) slotsByRack[s.rack_id] = [];
           slotsByRack[s.rack_id].push({
-            id: s.slot_id,
+            id: s.id || s.slot_id || `${s.rack_id}-${s.start_u}`,
             startU: s.start_u,
             endU: s.end_u,
             deviceName: s.device_name || s.device_id || '',
@@ -122,14 +133,21 @@ export default function useDataRoom(): UseDataRoomReturn {
         }
         setRackSlotsMap(slotsByRack);
 
+        // 机房顺序与机房管理里的 sort_order 一致（/dc/rooms 已按 sort_order 返回）
+        const rawRooms = ((roomRes.data?.data ?? roomRes.data) || []) as { id: string; layout_config?: string }[];
+        const roomOrder = new Map(rawRooms.map((room, index) => [room.id, index]));
+        const roomRows = new Map(rawRooms.map((room) => [room.id, rackRowsOf(room.layout_config)]));
+
         // 处理机柜列表
         const rawRacks = ((rackRes.data?.data ?? rackRes.data) || []) as RawRackItem[];
         if (rawRacks.length > 0) {
-          setRacks(rawRacks.map((r: RawRackItem) => ({
+          const mapped = rawRacks.map((r: RawRackItem) => ({
             id: r.id,
             name: r.name,
-            roomName: '',
-            roomLabel: '',
+            roomId: r.room_id || '',
+            roomRows: roomRows.get(r.room_id || ''),
+            roomName: r.room_name || r.room_label || '',
+            roomLabel: r.room_label || r.room_name || '',
             row: r.row_number || 1,
             totalU: r.total_u || 42,
             usedU: r.used_u || 0,
@@ -138,7 +156,9 @@ export default function useDataRoom(): UseDataRoomReturn {
             deviceStatus: 'normal',
             sceneX: r.position_x || 0,
             sceneZ: r.position_z || 0,
-          })));
+          }));
+          mapped.sort((a, b) => (roomOrder.get(a.roomId) ?? 1e9) - (roomOrder.get(b.roomId) ?? 1e9));
+          setRacks(mapped);
         } else if (ov.rackData) {
           setRacks(ov.rackData.map((r, i) => ({
             id: r.id || `mock-${i}`,
@@ -225,7 +245,7 @@ export default function useDataRoom(): UseDataRoomReturn {
       const { data } = await api.get(`/dc/slots/${rackId}`);
       const slots = (data || []) as RawSlotItem[];
       setRackSlots(slots.map((s: RawSlotItem) => ({
-        id: s.slot_id,
+        id: s.id || s.slot_id || `${rackId}-${s.start_u}`,
         startU: s.start_u,
         endU: s.end_u,
         deviceName: s.device_name || s.device_id || '',
@@ -288,8 +308,8 @@ function getDemoOverview(): OverviewData {
       onlineDevices: 0,
       alertDevices: 0,
       offlineDevices: 0,
-      avgTemp: 24.5,
-      avgHumidity: 45,
+      avgTemp: 0,
+      avgHumidity: 0,
       totalRacks: 16,
     },
     pue: 1.45,

@@ -24,6 +24,7 @@ export function recordAgentExecution(
   executionTimeMs?: number,
   metadata?: AgentExecutionMetadata,
 ): void {
+  if (!agentId) return;
   try {
     agentExecutionRepository.create({
       id: randomUUID(),

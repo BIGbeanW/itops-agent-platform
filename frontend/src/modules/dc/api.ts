@@ -269,6 +269,15 @@ export interface CableInput {
 // dcApi 对象
 // ============================================================
 
+/** 拦截器已解开 { success, data }。这里兼容再包一层的旧返回。 */
+function asList<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === 'object' && Array.isArray((data as { data?: unknown }).data)) {
+    return (data as { data: T[] }).data;
+  }
+  return [];
+}
+
 export const dcApi = {
   // ── 概览与批量加载 ──
 
@@ -419,7 +428,7 @@ export const dcApi = {
   /** 获取制造商列表 */
   async listManufacturers(): Promise<Manufacturer[]> {
     const { data } = await api.get('/dc/manufacturers');
-    return data.data;
+    return asList<Manufacturer>(data);
   },
 
   /** 创建制造商 */
@@ -444,7 +453,7 @@ export const dcApi = {
   /** 获取设备型号列表 */
   async listDeviceTypes(): Promise<DeviceType[]> {
     const { data } = await api.get('/dc/device-types');
-    return data.data;
+    return asList<DeviceType>(data);
   },
 
   /** 创建设备型号 */
@@ -469,7 +478,7 @@ export const dcApi = {
   /** 获取配电柜列表 */
   async listPowerPanels(): Promise<PowerPanel[]> {
     const { data } = await api.get('/dc/power-panels');
-    return data.data;
+    return asList<PowerPanel>(data);
   },
 
   /** 创建配电柜 */
@@ -494,7 +503,7 @@ export const dcApi = {
   /** 获取供电线路列表 */
   async listPowerFeeds(): Promise<PowerFeed[]> {
     const { data } = await api.get('/dc/power-feeds');
-    return data.data;
+    return asList<PowerFeed>(data);
   },
 
   /** 创建供电线路 */
@@ -519,7 +528,7 @@ export const dcApi = {
   /** 获取线缆列表 */
   async listCables(): Promise<Cable[]> {
     const { data } = await api.get('/dc/cables');
-    return data.data;
+    return asList<Cable>(data);
   },
 
   /** 创建线缆 */

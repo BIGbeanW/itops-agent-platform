@@ -9,6 +9,12 @@ import { logger } from '../../../utils/logger';
 
 const router = Router();
 
+function averageOf(values: unknown[]): number | null {
+  const nums = values.filter((v): v is number => typeof v === 'number' && !Number.isNaN(v));
+  if (nums.length === 0) return null;
+  return nums.reduce((sum, v) => sum + v, 0) / nums.length;
+}
+
 // GET /overview — DataRoom 3D 总览数据（聚合所有资产）
 router.get('/', (_req: Request, res: Response) => {
   try {
@@ -16,7 +22,7 @@ router.get('/', (_req: Request, res: Response) => {
     const realRooms = dcCrudService.rooms.list() as any[];
     const realRackCount = dcCrudService.racks.count();
     const realSlotCount = dcCrudService.slots.count();
-    const hasData = realRackCount > 0 || realSlotCount > 0;
+    const hasData = realRooms.length > 0 || realRackCount > 0 || realSlotCount > 0;
 
     if (!hasData) {
       return res.json({
@@ -72,8 +78,8 @@ router.get('/', (_req: Request, res: Response) => {
           onlineDevices,
           offlineDevices: totalDevices - onlineDevices,
           alertDevices,
-          avgTemp: realRooms.reduce((s, r) => s + (r.current_temperature || 25), 0) / (realRooms.length || 1),
-          avgHumidity: realRooms.reduce((s, r) => s + (r.current_humidity || 50), 0) / (realRooms.length || 1),
+          avgTemp: averageOf(realRooms.map((r) => r.current_temperature)),
+          avgHumidity: averageOf(realRooms.map((r) => r.current_humidity)),
           pue: realRooms.length > 0 ? (realRooms.reduce((s, r) => s + (r.pue || 1.45), 0) / realRooms.length) : 1.45,
           totalPowerKw: realRooms.length > 0 ? realRooms.reduce((s, r) => s + (r.total_power_kw || 0), 0) : (totalDevices * 0.35),
         },

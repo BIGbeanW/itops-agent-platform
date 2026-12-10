@@ -1,19 +1,15 @@
-import { useRef, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Rack3D } from './types';
-
-export type ViewMode = 'overview' | 'zoneA' | 'zoneB';
+import type { Rack3D, SlotInfo } from './types';
 
 interface SceneProps {
   racks: Rack3D[];
+  slotsByRack?: Record<string, SlotInfo[]>;
   onRackClick: (rackId: string) => void;
   selectedRackId?: string | null;
   hoveredRackId?: string | null;
   onHoverChange?: (rackId: string | null) => void;
-  heatmapData?: Record<string, number>;
-  viewMode: ViewMode;
 }
 
 /** Three.js 对象的 userData 扩展属性 */
@@ -103,9 +99,8 @@ const mats = {
 };
 
 const RW = 2.2, RD = 1.2, RH = 5.5;
-const UH = RH / 42;
 
-function createRack(rack: Rack3D): THREE.Group {
+function createRack(rack: Rack3D, slots: SlotInfo[]): THREE.Group {
   const g = new THREE.Group();
   g.userData = { rackId: rack.id };
   const warn = rack.alertCount > 0;
@@ -165,16 +160,17 @@ function createRack(rack: Rack3D): THREE.Group {
 
   g.add(doorPivot);
 
-  const usedU = Math.min(rack.usedU, rack.totalU);
-  for (let u = 0; u < usedU; u++) {
-    const y = UH * (u + 0.5);
-    const server = new THREE.Mesh(new THREE.BoxGeometry(RW - 0.3, UH * 0.85, RD - 0.2), sm);
+  const units = rack.totalU || 42;
+  const uh = RH / units;
+  for (const slot of slots) {
+    const start = Math.max(1, Math.min(units, slot.startU));
+    const end = Math.max(start, Math.min(units, slot.endU));
+    const span = end - start + 1;
+    const y = uh * (start - 1 + span / 2);
+    const server = new THREE.Mesh(new THREE.BoxGeometry(RW - 0.3, uh * span * 0.86, RD - 0.2), sm);
     server.position.set(0, y, 0); server.castShadow = true; g.add(server);
-    const ledM = warn ? mats.ledR : (u % 3 === 0 ? mats.ledG : mats.ledC);
-    const led = new THREE.Mesh(geo.led, ledM);
+    const led = new THREE.Mesh(geo.led, warn ? mats.ledR : mats.ledC);
     led.position.set(-RW / 2 + 0.2, y, RD / 2 - 0.02); g.add(led);
-    const gl = new THREE.Mesh(geo.glow, warn ? mats.glowR : mats.glowG);
-    gl.position.copy(led.position); g.add(gl);
   }
 
   const lt = labelTex(rack.name, warn);
@@ -202,54 +198,164 @@ function createRack(rack: Rack3D): THREE.Group {
 function createEnv(scene: THREE.Scene) {
   const ft = floorTex();
   ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
-  ft.repeat.set(40, 40);
+  ft.repeat.set(80, 80);
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
+    new THREE.PlaneGeometry(180, 180),
     new THREE.MeshStandardMaterial({ map: ft, color: 0x6a7a8a, metalness: 0.05, roughness: 0.8 })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(80, 40, 0x4488aa, 0x335577);
+  const grid = new THREE.GridHelper(180, 60, 0x4488aa, 0x335577);
   grid.position.y = 0.02;
   grid.material.opacity = 0.5;
   grid.material.transparent = true;
   scene.add(grid);
 }
 
-// 视图相机目标
-// 机柜布局：col*4.5 沿 X 方向（-16..+15.5），row*10 沿 Z 方向（A=row0 → Z=-5，B=row1 → Z=+5）
-// 机柜底部 FLOOR_OFFSET=3.5（地板在 y=0，机柜底高于地板 3.5）
-// 设计原则：相机 Y 取机柜中点附近（不站太高），target Y 取机柜中点，Z 拉远保证视野宽度
-// 这样地板永远在视野底部，机柜站在地板上，符合"地面感"
 const FLOOR_OFFSET = 3.5;
-const TGT_Y = FLOOR_OFFSET + RH / 2; // = 6.25，机柜中点 Y（RH 在文件顶部已声明）
-const VIEW_TARGETS: Record<ViewMode, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
-  // 总览：俯角 ~20°，相机 Y 抬高确保地板占视野底部 1/3、机柜在中上部
-  overview: { pos: new THREE.Vector3(0, TGT_Y + 18, 48), target: new THREE.Vector3(0, TGT_Y, 0) },
-  // zoneA：从 A 区南侧远处斜俯视 A 区（俯角 ~16°），地板在下、机柜立面朝相机
-  zoneA:    { pos: new THREE.Vector3(0, TGT_Y + 15, -50), target: new THREE.Vector3(0, TGT_Y, -5) },
-  // zoneB：从 B 区北侧远处斜俯视 B 区
-  zoneB:    { pos: new THREE.Vector3(0, TGT_Y + 15, 50),  target: new THREE.Vector3(0, TGT_Y, 5) },
-};
+const TGT_Y = FLOOR_OFFSET + RH / 2;
+const SPACING_X = 3.4;
+const SPACING_Z = 5.2;
+const ROOM_GAP_X = 8;
+const ROOM_GAP_Z = 14;
+const roomPadMat = new THREE.MeshStandardMaterial({ color: 0x1a2838, metalness: 0.08, roughness: 0.92 });
 
-export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackId, onHoverChange, heatmapData, viewMode }: SceneProps) {
+function columnsFor(count: number, rows?: number): number {
+  if (rows && rows > 0) return Math.max(1, Math.ceil(count / rows));
+  if (count <= 1) return 1;
+  if (count <= 4) return count;
+  if (count <= 9) return 3;
+  return 6;
+}
+
+function roomLabelTex(name: string): THREE.CanvasTexture {
+  const key = `room_${name}`;
+  if (texCache[key]) return texCache[key];
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(8, 20, 36, 0.72)';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.strokeStyle = 'rgba(0, 212, 255, 0.7)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 504, 88);
+  ctx.fillStyle = '#e8f6ff';
+  ctx.font = 'bold 40px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 256, 50);
+  texCache[key] = new THREE.CanvasTexture(canvas);
+  return texCache[key];
+}
+
+interface RoomLayout {
+  positions: Map<string, { x: number; z: number }>;
+  rooms: Array<{ name: string; cx: number; cz: number; spanX: number; spanZ: number }>;
+  bounds: { cx: number; cz: number; spanX: number; spanZ: number };
+}
+
+/** 同一机房的机柜排成网格，机房之间留出间隔，整体居中 */
+function layoutRacks(racks: Rack3D[]): RoomLayout {
+  const groups: Array<{ key: string; name: string; rows?: number; racks: Rack3D[] }> = [];
+  for (const rack of racks) {
+    const key = rack.roomId || rack.roomName || 'default';
+    let group = groups.find((item) => item.key === key);
+    if (!group) {
+      group = { key, name: rack.roomName || rack.roomLabel || '机房', rows: rack.roomRows, racks: [] };
+      groups.push(group);
+    }
+    group.racks.push(rack);
+  }
+
+  const positions = new Map<string, { x: number; z: number }>();
+  const rooms: RoomLayout['rooms'] = [];
+  if (groups.length === 0) {
+    return { positions, rooms, bounds: { cx: 0, cz: 0, spanX: 12, spanZ: 12 } };
+  }
+
+  const perRow = groups.length > 3 ? Math.ceil(groups.length / 2) : groups.length;
+  let cursorX = 0;
+  let cursorZ = 0;
+  let rowDepth = 0;
+  groups.forEach((group, index) => {
+    if (index > 0 && index % perRow === 0) {
+      cursorX = 0;
+      cursorZ -= rowDepth + ROOM_GAP_Z;
+      rowDepth = 0;
+    }
+    const cols = columnsFor(group.racks.length, group.rows);
+    const rows = Math.ceil(group.racks.length / cols);
+    const width = Math.max(cols - 1, 0) * SPACING_X;
+    const depth = Math.max(rows - 1, 0) * SPACING_Z;
+    group.racks.forEach((rack, rackIndex) => {
+      const col = rackIndex % cols;
+      const row = Math.floor(rackIndex / cols);
+      positions.set(rack.id, { x: cursorX + col * SPACING_X, z: cursorZ - row * SPACING_Z });
+    });
+    rooms.push({
+      name: group.name,
+      cx: cursorX + width / 2,
+      cz: cursorZ - depth / 2,
+      spanX: width + SPACING_X,
+      spanZ: depth + SPACING_Z,
+    });
+    rowDepth = Math.max(rowDepth, depth);
+    cursorX += width + ROOM_GAP_X;
+  });
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const point of positions.values()) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, point.z);
+    maxZ = Math.max(maxZ, point.z);
+  }
+  const shiftX = (minX + maxX) / 2;
+  const shiftZ = (minZ + maxZ) / 2;
+  for (const [id, point] of positions) {
+    positions.set(id, { x: point.x - shiftX, z: point.z - shiftZ });
+  }
+  for (const room of rooms) {
+    room.cx -= shiftX;
+    room.cz -= shiftZ;
+  }
+  return {
+    positions,
+    rooms,
+    bounds: { cx: 0, cz: 0, spanX: (maxX - minX) + SPACING_X, spanZ: (maxZ - minZ) + SPACING_Z },
+  };
+}
+
+function cameraFor(bounds: RoomLayout['bounds']): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  const span = Math.max(bounds.spanX, bounds.spanZ, 12);
+  const dist = span * 0.95 + 22;
+  // 抬高俯角，避免前排挡住后排
+  return {
+    pos: new THREE.Vector3(bounds.cx, TGT_Y + dist * 0.95, bounds.cz + dist * 0.72),
+    target: new THREE.Vector3(bounds.cx, TGT_Y, bounds.cz),
+  };
+}
+
+export default function Scene({ racks, slotsByRack, onRackClick, selectedRackId, hoveredRackId, onHoverChange }: SceneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const debugRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const rackMap = useRef<Map<string, THREE.Group>>(new Map());
+  const roomGroups = useRef<THREE.Group[]>([]);
   const ray = useRef(new THREE.Raycaster());
   const mouse = useRef(new THREE.Vector2());
   const anim = useRef<{ doors: THREE.Group[]; leds: THREE.Mesh[]; glows: THREE.Mesh[] }>({ doors: [], leds: [], glows: [] });
-  const viewModeRef = useRef(viewMode);
-  // 视图切换 tween 锁：期间 raf loop 跳过 controls.update()，避免 OrbitControls 用旧 spherical 覆盖相机位置
   const isTweeningView = useRef(false);
-
-  useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  const tweenGen = useRef(0);
+  const layoutKey = useRef('');
 
   // 初始化
   useEffect(() => {
@@ -258,11 +364,11 @@ export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackI
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1e2e3e);
-    scene.fog = new THREE.Fog(0x1e2e3e, 40, 120);
+    scene.fog = new THREE.Fog(0x1e2e3e, 80, 320);
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 200);
-    camera.position.copy(VIEW_TARGETS.overview.pos);
+    const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 500);
+    camera.position.set(0, TGT_Y + 18, 48);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false });
@@ -281,8 +387,8 @@ export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackI
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2.2;
     controls.minDistance = 6;
-    controls.maxDistance = 70;
-    controls.target.copy(VIEW_TARGETS.overview.target);
+    controls.maxDistance = 180;
+    controls.target.set(0, TGT_Y, 0);
     controlsRef.current = controls;
 
     // 灯光
@@ -350,21 +456,12 @@ export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackI
     window.addEventListener('resize', onResize);
 
     let aid: number;
-    let lastDebugUpdate = 0;
     const loop = () => {
       aid = requestAnimationFrame(loop);
       // 视图 tween 期间不调用 controls.update()，否则 OrbitControls 会用旧 spherical 反算 camera.position 覆盖 tween
       if (!isTweeningView.current) controls.update();
       const t = Date.now() * 0.001;
 
-      // 调试面板：每 100ms 更新一次相机/目标坐标（节流）
-      if (debugRef.current && t - lastDebugUpdate > 0.1) {
-        lastDebugUpdate = t;
-        debugRef.current.textContent =
-          `viewMode: ${viewModeRef.current}\n` +
-          `camera pos: (${camera.position.x.toFixed(2)}, ${camera.position.y.toFixed(2)}, ${camera.position.z.toFixed(2)})\n` +
-          `target:     (${controls.target.x.toFixed(2)}, ${controls.target.y.toFixed(2)}, ${controls.target.z.toFixed(2)})`;
-      }
       anim.current.doors.forEach(d => {
         const tg = (d.userData as RackUserData).targetRotation || 0;
         const df = tg - d.rotation.y;
@@ -390,74 +487,78 @@ export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackI
     };
   }, []);
 
-  // 视图切换
+  // 按机房摆放机柜，并在机房切换时把镜头对准当前范围
   useEffect(() => {
-    const camera = cameraRef.current;
-    const controls = controlsRef.current;
-    if (!camera || !controls) return;
-    const vt = VIEW_TARGETS[viewMode];
-    // 平滑动画：用 tween 锁让 raf loop 跳过 controls.update()，否则 OrbitControls 会用旧 spherical 反算 camera.position
-    isTweeningView.current = true;
-    const startPos = camera.position.clone();
-    const startTarget = controls.target.clone();
-    const endPos = vt.pos;
-    const endTarget = vt.target;
-    const startTime = Date.now();
-    const duration = 800;
-
-    // eslint-disable-next-line no-console
-    console.log(
-      `[viewTween] START viewMode=${viewMode} | startPos=(${startPos.x.toFixed(2)},${startPos.y.toFixed(2)},${startPos.z.toFixed(2)}) startTarget=(${startTarget.x.toFixed(2)},${startTarget.y.toFixed(2)},${startTarget.z.toFixed(2)}) -> endPos=(${endPos.x.toFixed(2)},${endPos.y.toFixed(2)},${endPos.z.toFixed(2)}) endTarget=(${endTarget.x.toFixed(2)},${endTarget.y.toFixed(2)},${endTarget.z.toFixed(2)})`
-    );
-
-    const animView = () => {
-      const elapsed = Date.now() - startTime;
-      const t = Math.min(elapsed / duration, 1);
-      const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; // easeInOutQuad
-      camera.position.lerpVectors(startPos, endPos, ease);
-      controls.target.lerpVectors(startTarget, endTarget, ease);
-      camera.lookAt(controls.target);
-      // eslint-disable-next-line no-console
-      console.log(
-        `[viewTween] FRAME t=${t.toFixed(3)} viewMode=${viewMode} | pos=(${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}) target=(${controls.target.x.toFixed(2)},${controls.target.y.toFixed(2)},${controls.target.z.toFixed(2)})`
-      );
-      if (t < 1) {
-        requestAnimationFrame(animView);
-      } else {
-        // 动画结束：让 OrbitControls 用新的 camera/target 重新构建内部 spherical 状态
-        controls.update();
-        isTweeningView.current = false;
-        // eslint-disable-next-line no-console
-        console.log(
-          `[viewTween] END viewMode=${viewMode} | finalPos=(${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}) finalTarget=(${controls.target.x.toFixed(2)},${controls.target.y.toFixed(2)},${controls.target.z.toFixed(2)})`
-        );
-      }
-    };
-    animView();
-  }, [viewMode]);
-
-  // 更新机柜
-  useEffect(() => {
-    const scene = sceneRef.current; if (!scene) return;
-    rackMap.current.forEach(g => scene.remove(g));
+    const scene = sceneRef.current;
+    if (!scene) return;
+    roomGroups.current.forEach((group) => scene.remove(group));
+    roomGroups.current = [];
+    rackMap.current.forEach((group) => scene.remove(group));
     rackMap.current.clear();
     anim.current = { doors: [], leds: [], glows: [] };
 
-    const spacing = 4.5;
-    const FLOOR_OFFSET = 3.5; // 抬高机柜底部，让地板在视野中相对下沉
-    racks.forEach((rack, i) => {
-      const g = createRack(rack);
-      const col = i % 8, row = Math.floor(i / 8);
-      g.position.set(-16 + col * spacing, FLOOR_OFFSET, -5 + row * 10);
-      scene.add(g);
-      rackMap.current.set(rack.id, g);
-      g.traverse(o => {
-        if ((o as ThreeObject).userData?.isRackDoor) anim.current.doors.push(o as THREE.Group);
-        if ((o as ThreeObject).userData?.isStatusLed) anim.current.leds.push(o as THREE.Mesh);
-        if ((o as ThreeObject).userData?.isGlow) anim.current.glows.push(o as THREE.Mesh);
+    const layout = layoutRacks(racks);
+    for (const room of layout.rooms) {
+      const roomGroup = new THREE.Group();
+      const pad = new THREE.Mesh(
+        new THREE.PlaneGeometry(room.spanX + 3, room.spanZ + 3),
+        roomPadMat,
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(room.cx, 0.04, room.cz);
+      roomGroup.add(pad);
+
+      const label = new THREE.Mesh(
+        new THREE.PlaneGeometry(7, 1.3),
+        new THREE.MeshBasicMaterial({ map: roomLabelTex(room.name), transparent: true, depthWrite: false }),
+      );
+      label.position.set(room.cx, FLOOR_OFFSET + RH + 1.4, room.cz + room.spanZ / 2 + 1.2);
+      roomGroup.add(label);
+      scene.add(roomGroup);
+      roomGroups.current.push(roomGroup);
+    }
+
+    racks.forEach((rack) => {
+      const point = layout.positions.get(rack.id);
+      if (!point) return;
+      const rackGroup = createRack(rack, slotsByRack?.[rack.id] || []);
+      rackGroup.position.set(point.x, FLOOR_OFFSET, point.z);
+      scene.add(rackGroup);
+      rackMap.current.set(rack.id, rackGroup);
+      rackGroup.traverse((obj) => {
+        if ((obj as ThreeObject).userData?.isRackDoor) anim.current.doors.push(obj as THREE.Group);
+        if ((obj as ThreeObject).userData?.isStatusLed) anim.current.leds.push(obj as THREE.Mesh);
+        if ((obj as ThreeObject).userData?.isGlow) anim.current.glows.push(obj as THREE.Mesh);
       });
     });
-  }, [racks, heatmapData]);
+
+    const key = racks.map((rack) => `${rack.roomId || ''}:${rack.id}:${rack.roomRows || 0}`).join(',');
+    if (key === layoutKey.current) return;
+    layoutKey.current = key;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
+    const next = cameraFor(layout.bounds);
+    const gen = ++tweenGen.current;
+    isTweeningView.current = true;
+    const startPos = camera.position.clone();
+    const startTarget = controls.target.clone();
+    const started = Date.now();
+    const step = () => {
+      if (tweenGen.current !== gen) return;
+      const t = Math.min((Date.now() - started) / 700, 1);
+      const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+      camera.position.lerpVectors(startPos, next.pos, ease);
+      controls.target.lerpVectors(startTarget, next.target, ease);
+      if (t < 1) {
+        requestAnimationFrame(step);
+      } else {
+        controls.update();
+        isTweeningView.current = false;
+      }
+    };
+    step();
+  }, [racks, slotsByRack]);
 
   // 高亮
   useEffect(() => {
@@ -473,34 +574,7 @@ export default function Scene({ racks, onRackClick, selectedRackId, hoveredRackI
     });
   }, [selectedRackId, hoveredRackId]);
 
-  const [debugHost] = useState(() => {
-    if (typeof document === 'undefined') return null;
-    const el = document.createElement('div');
-    el.id = 'scene-debug-overlay-host';
-    el.style.cssText = 'position:fixed;top:12px;left:12px;z-index:2147483647;pointer-events:none;';
-    document.body.appendChild(el);
-    return el;
-  });
-  useEffect(() => {
-    return () => { debugHost?.remove(); };
-  }, [debugHost]);
-
   return (
-    <>
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
-      {debugHost && createPortal(
-        <div
-          data-debug-camera
-          ref={debugRef}
-          style={{
-            padding: '10px 14px', background: '#000', color: '#00ff88',
-            font: 'bold 14px/1.6 ui-monospace,Consolas,monospace', border: '2px solid #00ff88', borderRadius: 6,
-            whiteSpace: 'pre', minWidth: 240,
-          }}>
-          {`viewMode: ${viewMode}\nracks: ${racks.length}\ncamera pos: (--, --, --)\ntarget:     (--, --, --)`}
-        </div>,
-        debugHost
-      )}
-    </>
+    <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
   );
 }

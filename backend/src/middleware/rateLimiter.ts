@@ -11,6 +11,8 @@ interface RateLimitEntry {
 const rateLimitStore = new Map<string, RateLimitEntry>();
 const MAX_STORE_SIZE = 10000;
 const CLEANUP_INTERVAL_MS = 60 * 1000; // 每分钟清理
+/** 同一请求会穿过多个挂在 /api/v1 上的路由，限流只计第一次。 */
+const rateLimitApplied = Symbol('rateLimitApplied');
 
 // 路由限流配置
 interface RateLimitConfig {
@@ -134,6 +136,12 @@ export function webhookIpFilter(req: Request, res: Response, next: NextFunction)
 }
 
 export function rateLimiter(req: Request, res: Response, next: NextFunction) {
+  const tagged = req as Request & { [rateLimitApplied]?: boolean };
+  if (tagged[rateLimitApplied]) {
+    return next();
+  }
+  tagged[rateLimitApplied] = true;
+
   if (isIpWhitelisted(req.ip || req.socket.remoteAddress)) {
     return next();
   }

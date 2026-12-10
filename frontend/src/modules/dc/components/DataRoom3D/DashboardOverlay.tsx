@@ -1,5 +1,4 @@
 import type { OverviewData, OverviewSummary, Rack3D, AlertItem } from './types';
-import type { ViewMode } from './Scene';
 
 interface DashboardOverlayProps {
   overview: OverviewData | null;
@@ -9,9 +8,9 @@ interface DashboardOverlayProps {
   uptime: string;
   isReal: boolean;
   searchQuery: string;
-  viewMode: ViewMode;
+  roomId: string;
   onSearchChange: (q: string) => void;
-  onViewModeChange: (mode: ViewMode) => void;
+  onRoomChange: (roomId: string) => void;
   onNavigateDC: () => void;
 }
 
@@ -22,9 +21,9 @@ export default function DashboardOverlay({
   timeStr,
   isReal,
   searchQuery,
-  viewMode,
+  roomId,
   onSearchChange,
-  onViewModeChange,
+  onRoomChange,
   onNavigateDC,
 }: DashboardOverlayProps) {
   const summary: OverviewSummary = overview?.summary || {
@@ -38,9 +37,15 @@ export default function DashboardOverlay({
   const coolingPower = overview?.coolingPower ?? 0;
   const itPower = overview?.itPower ?? 0;
 
-  // 使用真实机柜数据生成左侧机柜状态列表
-  const rackStatusList = racks.slice(0, 12).map(r => ({
-    name: r.name,
+  const rooms: { id: string; name: string }[] = [];
+  for (const rack of racks) {
+    const id = rack.roomId || rack.roomName;
+    if (!id || rooms.some((room) => room.id === id)) continue;
+    rooms.push({ id, name: rack.roomName || rack.roomLabel || id });
+  }
+  const visibleRacks = roomId === 'all' ? racks : racks.filter((rack) => (rack.roomId || rack.roomName) === roomId);
+  const rackStatusList = visibleRacks.slice(0, 12).map(r => ({
+    name: roomId === 'all' && r.roomName ? `${r.roomName} ${r.name}` : r.name,
     pct: r.totalU > 0 ? Math.round((r.usedU / r.totalU) * 100) : 0,
     warn: r.alertCount > 0,
   }));
@@ -53,12 +58,6 @@ export default function DashboardOverlay({
         level: (a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info') as 'critical' | 'warning' | 'info',
       }))
     : [];
-
-  const viewModes: { key: ViewMode; label: string }[] = [
-    { key: 'overview', label: '总览' },
-    { key: 'zoneA', label: 'A区' },
-    { key: 'zoneB', label: 'B区' },
-  ];
 
   return (
     <>
@@ -150,7 +149,7 @@ export default function DashboardOverlay({
           <div className="flex-1 p-4 flex flex-col gap-2.5 overflow-y-auto">
             {rackStatusList.length > 0 ? rackStatusList.map((r, i) => (
               <div key={i} className="flex items-center gap-2 py-1">
-                <span className="w-10 text-[11px] text-[#5a7a94] font-mono font-medium">{r.name}</span>
+                <span className="w-28 truncate text-[11px] text-[#5a7a94] font-medium" title={r.name}>{r.name}</span>
                 <div className="flex-1 h-1.5 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-800 ${r.warn ? 'bg-gradient-to-r from-[#ff6600] to-[#ffaa00]' : 'bg-gradient-to-r from-[#0099aa] to-[#00f5ff]'}`}
@@ -167,17 +166,17 @@ export default function DashboardOverlay({
       </div>
 
       {/* ── 场景控制按钮 ── */}
-      <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 flex gap-2 px-1.5 py-1 rounded-full bg-[rgba(8,16,32,0.85)] border border-[rgba(0,245,255,0.15)] backdrop-blur-xl">
-        {viewModes.map((v) => (
+      <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 flex max-w-[92%] flex-wrap justify-center gap-2 px-1.5 py-1 rounded-2xl bg-[rgba(8,16,32,0.85)] border border-[rgba(0,245,255,0.15)] backdrop-blur-xl">
+        {[{ id: 'all', name: '全部机房' }, ...rooms].map((room) => (
           <button
-            key={v.key}
-            onClick={() => onViewModeChange(v.key)}
+            key={room.id}
+            onClick={() => onRoomChange(room.id)}
             className={`px-4 py-2 rounded-full text-xs font-medium tracking-[0.5px] transition-all ${
-              viewMode === v.key
+              roomId === room.id
                 ? 'bg-gradient-to-r from-[rgba(0,245,255,0.2)] to-[rgba(0,245,255,0.08)] text-[#00f5ff] shadow-[0_0_12px_rgba(0,245,255,0.15)]'
                 : 'text-[#5a7a94] hover:text-[#00f5ff] hover:bg-[rgba(0,245,255,0.1)]'
             }`}>
-            {v.label}
+            {room.name}
           </button>
         ))}
       </div>

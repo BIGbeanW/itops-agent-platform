@@ -122,11 +122,44 @@ export function createSimple(input: {
   content: string;
   source: string;
   status: string;
+  metadata?: Record<string, unknown> | string;
+  related_task_id?: string | null;
 }): void {
+  const metadataStr = typeof input.metadata === 'string'
+    ? input.metadata
+    : JSON.stringify(input.metadata || {});
   db.prepare(`
-    INSERT INTO alerts (id, title, severity, content, source, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, datetime('now','localtime'))
-  `).run(input.id, input.title, input.severity, input.content, input.source, input.status);
+    INSERT INTO alerts (id, title, severity, content, source, status, metadata, related_task_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'))
+  `).run(
+    input.id,
+    input.title,
+    input.severity,
+    input.content,
+    input.source,
+    input.status,
+    metadataStr,
+    input.related_task_id || null
+  );
+}
+
+/** 更新告警正文和 metadata，供自监控刷新错误原文 */
+export function updateContent(id: string, content: string, metadata: Record<string, unknown>): void {
+  db.prepare(`
+    UPDATE alerts SET content = ?, metadata = ?, updated_at = datetime('now','localtime') WHERE id = ?
+  `).run(content, JSON.stringify(metadata), id);
+}
+
+/** 合并 metadata，不覆盖已有字段之外的内容 */
+export function mergeMetadata(id: string, patch: Record<string, unknown>): void {
+  const alert = getById(id);
+  if (!alert) return;
+  const current = alert.metadata && typeof alert.metadata === 'object'
+    ? alert.metadata as unknown as Record<string, unknown>
+    : {};
+  db.prepare(`
+    UPDATE alerts SET metadata = ?, updated_at = datetime('now','localtime') WHERE id = ?
+  `).run(JSON.stringify({ ...current, ...patch }), id);
 }
 
 /**

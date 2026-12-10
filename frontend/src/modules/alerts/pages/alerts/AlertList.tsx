@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Bell, Play, Clock, Zap, Wrench, Search, Terminal, Wifi } from 'lucide-react';
 import clsx from 'clsx';
 import { safeFormatDistance } from '../../../../lib/date';
 import { sanitizeText } from '../../../../lib/xss';
 import type { Alert, AnalysisItem } from './types';
+import AlertErrorEvidence from './AlertErrorEvidence';
 
 function getSeverityLabel(severity: string) {
   const labels: Record<string, string> = {
@@ -35,6 +37,7 @@ export default function AlertList({
   navigate,
   onViewAutomationLog,
 }: AlertListProps) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   if (alerts.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
@@ -161,6 +164,13 @@ export default function AlertList({
               巡检结果
             </button>
             <button
+              onClick={() => setExpandedId(expandedId === alert.id ? null : alert.id)}
+              className="flex items-center gap-1 text-xs text-text-primary hover:text-primary transition-colors px-2 py-1 rounded bg-background border border-border"
+            >
+              <Search className="w-3 h-3" />
+              {expandedId === alert.id ? '收起错误' : '错误详情'}
+            </button>
+            <button
               onClick={() => navigate(`/root-cause-analysis?alertId=${alert.id}`)}
               title="根据这条告警直接分析根因"
               className="flex items-center gap-1 text-xs text-purple-400 hover:text-purple-300 transition-colors px-2 py-1 rounded bg-purple-500/5 hover:bg-purple-500/10"
@@ -174,6 +184,7 @@ export default function AlertList({
               </span>
             )}
           </div>
+          {expandedId === alert.id && <AlertErrorEvidence alertId={alert.id} />}
         </div>
       ))}
     </div>

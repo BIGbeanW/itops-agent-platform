@@ -69,14 +69,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`bg-gradient-to-r ${cfg.gradient} backdrop-blur-xl text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 pointer-events-auto animate-slide-in-right min-w-[280px] max-w-[420px] border ${cfg.borderColor}`}
+              className={`bg-gradient-to-r ${cfg.gradient} backdrop-blur-xl text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-start gap-2.5 pointer-events-auto animate-slide-in-right min-w-[280px] max-w-[520px] border ${cfg.borderColor}`}
               role="alert"
             >
-              <span className="flex-shrink-0 w-6 h-6 flex items-center justify-center bg-white/20 rounded-lg text-xs font-bold">{cfg.icon}</span>
-              <span className="truncate flex-1">{t.message}</span>
+              <span className="flex-shrink-0 mt-0.5 w-6 h-6 flex items-center justify-center bg-white/20 rounded-lg text-xs font-bold">{cfg.icon}</span>
+              <span className="flex-1 break-words">{t.message}</span>
               <button
                 onClick={() => removeToast(t.id)}
-                className="flex-shrink-0 ml-1 opacity-60 hover:opacity-100 text-lg leading-none transition-opacity"
+                className="flex-shrink-0 mt-0.5 ml-1 opacity-60 hover:opacity-100 text-lg leading-none transition-opacity"
               >
                 ×
               </button>

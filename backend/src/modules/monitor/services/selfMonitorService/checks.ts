@@ -186,8 +186,8 @@ export function checkMemory(config: MonitorConfig): MonitorCheck {
 /** 最近 5 分钟错误率 */
 export function checkErrorRate(config: MonitorConfig): MonitorCheck {
   try {
-    const stats = logger.getStats();
-    const errorsLast5Min = stats.lastHour; // 近似
+    const errorsLast5Min = logger.getRecentErrorCount();
+    const detail = logger.getRecentErrorText();
 
     if (errorsLast5Min > config.errorRateCrit) {
       return {
@@ -195,6 +195,7 @@ export function checkErrorRate(config: MonitorConfig): MonitorCheck {
         message: `错误率过高: 最近 5 分钟 ${errorsLast5Min} 个错误（阈值: ${config.errorRateCrit}）`,
         value: errorsLast5Min,
         threshold: config.errorRateCrit,
+        detail,
       };
     }
 

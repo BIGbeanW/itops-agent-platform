@@ -1,7 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Scene from './Scene';
-import type { ViewMode } from './Scene';
 import DashboardOverlay from './DashboardOverlay';
 import SlotDetailPanel from './SlotDetailPanel';
 import useDataRoom from './useDataRoom';
@@ -14,6 +13,7 @@ export default function DataRoom3D() {
     overview,
     isReal,
     alerts,
+    rackSlotsMap,
     selectedRack,
     rackSlots,
     slotDetailOpen,
@@ -26,7 +26,7 @@ export default function DataRoom3D() {
   const [searchQuery, setSearchQuery] = useState('');
   const [hoveredRackId, setHoveredRackId] = useState<string | null>(null);
   const [timeStr, setTimeStr] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('overview');
+  const [roomId, setRoomId] = useState('all');
 
   useEffect(() => {
     const update = () => {
@@ -49,15 +49,14 @@ export default function DataRoom3D() {
     return `${days}天${hours}小时${mins}分`;
   }, [startTime, timeStr]);
 
-  // 按视图模式过滤机柜（注意：Scene 内部按数组顺序算 col/row，过滤后位置会重排，因此 zoneA/zoneB 不再做区域过滤，由相机视角区分区域）
   const filteredRacks = useMemo(() => {
-    let result = racks;
+    let result = roomId === 'all' ? racks : racks.filter(r => (r.roomId || r.roomName) === roomId);
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       result = result.filter(r => r.name.toLowerCase().includes(q) || r.roomName?.toLowerCase().includes(q));
     }
     return result;
-  }, [racks, searchQuery]);
+  }, [racks, roomId, searchQuery]);
 
   const handleRackClick = useCallback((rackId: string) => {
     const rack = racks.find(r => r.id === rackId);
@@ -75,12 +74,6 @@ export default function DataRoom3D() {
   const handleNavigateDC = useCallback(() => {
     navigate('/dc-manage');
   }, [navigate]);
-
-  const heatmapData = useMemo(() => {
-    const map: Record<string, number> = {};
-    racks.forEach(r => { map[r.id] = r.alertCount > 0 ? 1 : r.usedU / r.totalU; });
-    return map;
-  }, [racks]);
 
   if (loading) {
     return (
@@ -124,12 +117,11 @@ export default function DataRoom3D() {
         }}>
         <Scene
           racks={filteredRacks}
+          slotsByRack={rackSlotsMap}
           onRackClick={handleRackClick}
           selectedRackId={selectedRack?.id || null}
           hoveredRackId={hoveredRackId}
           onHoverChange={handleHoverChange}
-          heatmapData={heatmapData}
-          viewMode={viewMode}
         />
       </div>
 
@@ -141,9 +133,9 @@ export default function DataRoom3D() {
         uptime={uptime}
         isReal={isReal}
         searchQuery={searchQuery}
-        viewMode={viewMode}
+        roomId={roomId}
         onSearchChange={setSearchQuery}
-        onViewModeChange={setViewMode}
+        onRoomChange={setRoomId}
         onNavigateDC={handleNavigateDC}
       />
 

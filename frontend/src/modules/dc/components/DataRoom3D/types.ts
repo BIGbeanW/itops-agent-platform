@@ -4,6 +4,9 @@
 export interface Rack3D {
   id: string;
   name: string;
+  roomId?: string;
+  /** 机房排列规则：排成几排。空则按机柜数量自动 */
+  roomRows?: number;
   roomName: string;
   roomLabel: string;
   row: number;

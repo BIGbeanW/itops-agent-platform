@@ -64,10 +64,14 @@ class Logger {
     lastDay: 0
   };
   private last5MinTimestamps: number[] = [];
+  private last5MinErrorTimestamps: number[] = [];
   private lastHourTimestamps: number[] = [];
   private lastDayTimestamps: number[] = [];
   private errorListeners: Array<(entry: LogEntry) => void> = [];
   private logBuffer: string[] = [];
+  private recentErrors: Array<{ time: string; message: string }> = [];
+  private maxRecentErrors = 30;
+  private errorLogPath?: string;
   private isFlushing = false;
   private flushInterval: NodeJS.Timeout | null = null;
   private maxBufferSize = 100;
@@ -102,6 +106,7 @@ class Logger {
       const oneHourAgo = Date.now() - 3600000;
       const oneDayAgo = Date.now() - 86400000;
       this.last5MinTimestamps = this.last5MinTimestamps.filter(t => t > fiveMinAgo);
+      this.last5MinErrorTimestamps = this.last5MinErrorTimestamps.filter(t => t > fiveMinAgo);
       this.lastHourTimestamps = this.lastHourTimestamps.filter(t => t > oneHourAgo);
       this.lastDayTimestamps = this.lastDayTimestamps.filter(t => t > oneDayAgo);
     }, 60 * 1000).unref();
@@ -117,7 +122,8 @@ class Logger {
       const dateStr = new Date().toISOString().split('T')[0];
       const logPath = path.join(logDir, `${this.service}-${dateStr}.log`);
       const errorLogPath = path.join(logDir, `${this.service}-error-${dateStr}.log`);
-      
+      this.errorLogPath = errorLogPath;
+
       this.logFile = fs.createWriteStream(logPath, { flags: 'a' });
       this.errorLogStream = fs.createWriteStream(errorLogPath, { flags: 'a' });
       
@@ -204,6 +210,7 @@ class Logger {
     const oneDayAgo = Date.now() - 86400000;
 
     this.last5MinTimestamps = this.last5MinTimestamps.filter(t => t > fiveMinAgo);
+    this.last5MinErrorTimestamps = this.last5MinErrorTimestamps.filter(t => t > fiveMinAgo);
     this.lastHourTimestamps = this.lastHourTimestamps.filter(t => t > oneHourAgo);
     this.lastDayTimestamps = this.lastDayTimestamps.filter(t => t > oneDayAgo);
 
@@ -212,6 +219,39 @@ class Logger {
     this.stats.lastDay = this.lastDayTimestamps.length;
 
     return { ...this.stats };
+  }
+
+  /** 最近 5 分钟 error 级别条数。info / warn 不计入。 */
+  getRecentErrorCount(windowMs = 5 * 60 * 1000): number {
+    const since = Date.now() - windowMs;
+    this.last5MinErrorTimestamps = this.last5MinErrorTimestamps.filter(t => t > since);
+    return this.last5MinErrorTimestamps.length;
+  }
+
+  /** 最近的 error 级别日志。内存里没有时，读当天错误日志文件末尾，最多 8KB。 */
+  getRecentErrorText(limit = 20): string {
+    const fromBuffer = this.recentErrors.slice(-limit).map((entry) => `${entry.time} ${entry.message}`);
+    if (fromBuffer.length > 0) {
+      return fromBuffer.join('\n').slice(0, 8000);
+    }
+    if (!this.errorLogPath || !fs.existsSync(this.errorLogPath)) {
+      return '';
+    }
+    try {
+      const stat = fs.statSync(this.errorLogPath);
+      const length = Math.min(stat.size, 8000);
+      const start = Math.max(0, stat.size - length);
+      const buffer = Buffer.alloc(length);
+      const fd = fs.openSync(this.errorLogPath, 'r');
+      try {
+        fs.readSync(fd, buffer, 0, length, start);
+      } finally {
+        fs.closeSync(fd);
+      }
+      return buffer.toString('utf8').trim().slice(-8000);
+    } catch {
+      return '';
+    }
   }
 
   onError(listener: (entry: LogEntry) => void): void {
@@ -325,7 +365,19 @@ class Logger {
     
     if (level === 'error') {
       this.stats.errors++;
+      this.last5MinErrorTimestamps.push(Date.now());
       this.errorListeners.forEach(listener => listener(entry));
+      const errText = entry.error?.message && entry.error.message !== message
+        ? `${message}: ${entry.error.message}`
+        : message;
+      const meta = entry.meta && typeof entry.meta === 'object' ? entry.meta as { path?: unknown; method?: unknown } : undefined;
+      const route = typeof meta?.path === 'string' ? meta.path : '';
+      const method = typeof meta?.method === 'string' ? meta.method : '';
+      const located = route && !errText.includes(route) ? `${errText} [${method} ${route}]`.trim() : errText;
+      this.recentErrors.push({ time: entry.timestamp, message: located.slice(0, 300) });
+      if (this.recentErrors.length > this.maxRecentErrors) {
+        this.recentErrors.shift();
+      }
     }
     if (level === 'warn') {
       this.stats.warnings++;

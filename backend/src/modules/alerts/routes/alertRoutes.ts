@@ -20,6 +20,7 @@ import { alertProviderRegistry } from '../services/alertProviderRegistry';
 import { alertProcessor } from '../services/AlertProcessor';
 import type { AlertProcessingContext } from '../services/alertProcessingPipeline';
 import { logger } from '../../../utils/logger';
+import { loadAlertEvidence } from '../services/alertEvidenceService';
 
 const router = Router();
 
@@ -41,6 +42,23 @@ router.get('/:id', (req: Request, res: Response) => {
     res.json({ success: true, data: alert });
   } catch {
     res.status(500).json({ success: false, error: 'Failed to fetch alert' });
+  }
+});
+
+router.get('/:id/error-evidence', async (req: Request, res: Response) => {
+  try {
+    const alert = alertCrudService.getAlertById(req.params.id);
+    if (!alert) {
+      return res.status(404).json({ success: false, error: 'Alert not found' });
+    }
+    const role = req.user?.role;
+    const evidence = await loadAlertEvidence(alert, {
+      collectHost: role === 'admin' || role === 'operator',
+    });
+    res.json({ success: true, data: evidence });
+  } catch (error) {
+    logger.error('Failed to load alert error evidence', error);
+    res.status(500).json({ success: false, error: 'Failed to load alert error evidence' });
   }
 });
 

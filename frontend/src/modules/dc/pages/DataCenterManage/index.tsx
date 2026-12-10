@@ -1,4 +1,4 @@
-import { Button, Input, Tag, Card, Tabs } from 'antd';
+import { Button, Input, Select, Tag, Card, Tabs } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus, Server, Monitor, Wifi, LayoutGrid, CuboidIcon as Cube,
@@ -75,8 +75,20 @@ export default function DataCenterManage() {
             <Card title="机柜列表" size="small"
               extra={<Input prefix={<Search size={12} />} placeholder="搜索..." size="small" style={{ width: 120 }} />}
             >
+              <Select
+                placeholder="机房筛选"
+                allowClear
+                size="small"
+                className="mb-2 w-full"
+                value={dc.slotRoomFilter || undefined}
+                onChange={(v: string) => dc.setSlotRoomFilter(v || '')}
+              >
+                {dc.rooms.map((room) => (
+                  <Select.Option key={room.id} value={room.id}>{room.name || room.label}</Select.Option>
+                ))}
+              </Select>
               <div className="space-y-1 max-h-[650px] overflow-y-auto">
-                {dc.racks.map(r => {
+                {dc.racks.filter((r) => !dc.slotRoomFilter || r.room_id === dc.slotRoomFilter).map(r => {
                   const room = dc.rooms.find(rm => rm.id === r.room_id);
                   const ac = dc.rackAlertMap[r.id] || 0;
                   return (

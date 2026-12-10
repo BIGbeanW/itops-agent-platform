@@ -12,7 +12,8 @@ interface Props {
 export default function RackManagement({ dc }: Props) {
   const filteredRacks = dc.racks.filter((r: Rack) =>
     (!dc.rackSearch || r.name?.toLowerCase().includes(dc.rackSearch.toLowerCase())) &&
-    (!dc.rackStatusFilter || r.status === dc.rackStatusFilter)
+    (!dc.rackStatusFilter || r.status === dc.rackStatusFilter) &&
+    (!dc.rackRoomFilter || r.room_id === dc.rackRoomFilter)
   );
 
   const rackColumns = [
@@ -80,6 +81,17 @@ export default function RackManagement({ dc }: Props) {
             allowClear
             style={{ width: 200 }}
           />
+          <Select
+            placeholder="机房筛选"
+            allowClear
+            style={{ width: 180 }}
+            value={dc.rackRoomFilter || undefined}
+            onChange={(v: string) => dc.setRackRoomFilter(v || '')}
+          >
+            {dc.rooms.map((room: Room) => (
+              <Select.Option key={room.id} value={room.id}>{room.name || room.label}</Select.Option>
+            ))}
+          </Select>
           <Select
             placeholder="状态筛选"
             allowClear

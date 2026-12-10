@@ -14,6 +14,13 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   
   const traceId = (req as any).traceId;
   
+  const parseFailed = (err as { type?: string }).type === 'entity.parse.failed'
+    || (err instanceof SyntaxError && /JSON/i.test(err.message));
+  if (parseFailed) {
+    logger.warn(`请求体不是合法 JSON: ${req.method} ${req.path}: ${err.message}`);
+    return res.status(400).json({ success: false, message: '请求体不是合法 JSON' });
+  }
+
   if (isOperational) {
     logger.warn(`[${errorCode}] ${appError.message}`, {
       traceId,

@@ -7,7 +7,9 @@ import { topologyService } from '../../../../network/services/topologyService';
 import { changeService } from '../../../../change-management/services/changeService';
 import EnhancedRAGService from '../../remediation/enhancedRAGService';
 import { RCA_PROMPT } from '../../../prompts/rcaPrompt';
+import { loadAlertEvidence } from '../../../../alerts/services/alertEvidenceService';
 import type { RootCauseAnalysis, UpdateRCAInput } from './rcaTypes';
+import type { AlertRecord } from '../../../../../repositories';
 
 const ragService = new EnhancedRAGService();
 
@@ -55,7 +57,7 @@ export function generateFallbackAnalysis(rca: RootCauseAnalysis): UpdateRCAInput
   const fallbackRecommendations = [
     '人工检查系统状态',
     '查看相关日志文件',
-    '配置合适的LLM API以获得更好的分析结果'
+    '查看模型调用失败时的后端日志'
   ];
 
   return {
@@ -280,15 +282,7 @@ function safeInject(template: string, replacements: Record<string, string>): str
   }
   return result;
 }
-export async function collectContext(alert: {
-  id: string;
-  title: string;
-  content: string;
-  severity: string;
-  source: string;
-  server_id?: string;
-  created_at: string;
-}) {
+export async function collectContext(alert: AlertRecord & { server_id?: string }) {
   const context: Record<string, unknown> = {
     alert: {
       id: alert.id,
@@ -302,8 +296,19 @@ export async function collectContext(alert: {
     recentChanges: [],
     relatedAlerts: [],
     serverStatus: null,
-    knowledgeMatches: []
+    knowledgeMatches: [],
+    errorDetail: '',
+    errorLogs: ''
   };
+
+  try {
+    const evidence = await loadAlertEvidence(alert);
+    context.errorDetail = evidence.errorDetail;
+    context.errorLogs = evidence.errorLogs;
+  } catch (error) {
+    logger.warn(`⚠️ [RCA] 获取错误详情失败: ${error instanceof Error ? error.message : 'Unknown'}`);
+    context.errorLogs = '未采集到日志';
+  }
 
   if (alert.server_id) {
     try {
@@ -371,7 +376,9 @@ export async function analyzeWithLLM(alert: {
     '{topology_info}': JSON.stringify(context.topology, null, 2).substring(0, 2000),
     '{change_records}': JSON.stringify(context.recentChanges, null, 2).substring(0, 2000),
     '{related_alerts}': JSON.stringify(context.relatedAlerts, null, 2).substring(0, 2000),
-    '{knowledge_matches}': JSON.stringify(context.knowledgeMatches, null, 2).substring(0, 2000)
+    '{knowledge_matches}': JSON.stringify(context.knowledgeMatches, null, 2).substring(0, 2000),
+    '{error_detail}': String(context.errorDetail || alert.content || '').substring(0, 4000),
+    '{error_logs}': String(context.errorLogs || '未采集到日志').substring(0, 4000)
   };
 
   const prompt = safeInject(RCA_PROMPT, replacements);
@@ -398,7 +405,18 @@ export async function analyzeWithLLM(alert: {
         throw new Error('无法解析LLM响应');
       }
     } catch {
-      logger.warn(`⚠️ [RCA] LLM响应解析失败，使用回退分析`);
+      logger.warn(`⚠️ [RCA] LLM响应不是规定的 JSON，保留原文`);
+      const text = response.trim().slice(0, 2000);
+      if (text) {
+        return {
+          status: 'completed',
+          root_cause: text,
+          symptoms: ['模型返回的不是规定的 JSON'],
+          timeline: [],
+          evidence: ['已保留模型原文'],
+          recommendations: ['对照错误日志里的请求路径继续排查']
+        };
+      }
       analysisData = null;
     }
 

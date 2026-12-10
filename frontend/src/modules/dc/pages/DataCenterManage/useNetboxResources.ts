@@ -67,11 +67,11 @@ export function useNetboxResources(injectedRooms?: Room[], injectedRacks?: Rack[
         dcApi.listPowerFeeds(),
         dcApi.listCables(),
       ]);
-      setManufacturers(m);
-      setDeviceTypes(d as unknown as DeviceTypeInfo[]);
-      setPowerPanels(pp);
-      setPowerFeeds(pf);
-      setCables(c as unknown as UiCable[]);
+      setManufacturers(Array.isArray(m) ? m : []);
+      setDeviceTypes(Array.isArray(d) ? (d as unknown as DeviceTypeInfo[]) : []);
+      setPowerPanels(Array.isArray(pp) ? pp : []);
+      setPowerFeeds(Array.isArray(pf) ? pf : []);
+      setCables(Array.isArray(c) ? (c as unknown as UiCable[]) : []);
     } catch (err: unknown) {
       message.error((err as Error).message || '加载资源失败');
     } finally {
