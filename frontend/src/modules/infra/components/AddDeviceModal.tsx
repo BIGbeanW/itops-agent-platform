@@ -35,6 +35,7 @@ import { TestResultBanner } from './add-device-modal/TestResultBanner';
 import { DeviceTabBar } from './add-device-modal/DeviceTabBar';
 import { ModalFooter } from './add-device-modal/ModalFooter';
 import type { AddDeviceModalProps } from './add-device-modal/types';
+import { OptionalNumberFields } from '../../settings/OptionalNumberFields';
 
 export default function AddDeviceModal({ device, onClose, onSuccess }: AddDeviceModalProps) {
   const data = useAddDeviceModal(device, onSuccess);
@@ -56,6 +57,17 @@ export default function AddDeviceModal({ device, onClose, onSuccess }: AddDevice
 
         <form onSubmit={(e) => void data.handleSubmit(e)} className="p-6 space-y-4">
           <BasicInfoSection form={data.formData} setForm={data.setFormData} />
+          <OptionalNumberFields
+            hint="留空跟随系统设置里的全局阈值"
+            values={data.thresholds}
+            onChange={(key, value) => data.setThresholds((prev) => ({ ...prev, [key]: value }))}
+            fields={[
+              { key: 'cpuWarn', label: 'CPU 警告 %' },
+              { key: 'cpuCrit', label: 'CPU 严重 %' },
+              { key: 'memoryWarn', label: '内存 警告 %' },
+              { key: 'memoryCrit', label: '内存 严重 %' },
+            ]}
+          />
 
           <DeviceTabBar
             activeTab={data.activeTab}

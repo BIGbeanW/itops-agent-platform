@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Server, ServerGroup } from '../types';
+import { EMPTY_SERVER_THRESHOLDS } from '../../../settings/thresholdValues';
 
 interface ServerActionsState {
   // ---------- State ----------
@@ -113,6 +114,7 @@ export function useServerActionsState(): ServerActionsState {
     vnc_port: 5900,
     vnc_password: '',
     group_id: '',
+    ...EMPTY_SERVER_THRESHOLDS,
   });
   const [command, setCommand] = useState('');
   const [commandResult, setCommandResult] = useState<any>(null);
@@ -195,6 +197,7 @@ export function useServerActionsState(): ServerActionsState {
       vnc_port: 5900,
       vnc_password: '',
       group_id: selectedGroupId || '',
+      ...EMPTY_SERVER_THRESHOLDS,
     });
     setSelectedSshKeyId('');
     setSshKeySearchQuery('');

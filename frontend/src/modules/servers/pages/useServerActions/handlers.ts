@@ -10,6 +10,7 @@
 import { useCallback } from 'react';
 import type { Server } from '../types';
 import type { ApiError } from './types';
+import { formToOverride, overrideToFields, SERVER_OVERRIDE_KEYS } from '../../../settings/thresholdValues';
 
 interface ServerActionsHandlers {
   parseCurrentTags: () => string[];
@@ -147,10 +148,14 @@ export function useServerActionsHandlers(
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const data = {
+      ...formData,
+      alert_thresholds: formToOverride(formData, SERVER_OVERRIDE_KEYS),
+    };
     if (selectedServer) {
-      updateMutation.mutate({ id: selectedServer.id, data: formData });
+      updateMutation.mutate({ id: selectedServer.id, data });
     } else {
-      createMutation.mutate(formData);
+      createMutation.mutate(data);
     }
   };
 
@@ -182,6 +187,7 @@ export function useServerActionsHandlers(
       vnc_port: server.vnc_port || 5900,
       vnc_password: '',
       group_id: server.groups && server.groups[0] ? server.groups[0].id : '',
+      ...overrideToFields(server.alert_thresholds, SERVER_OVERRIDE_KEYS),
     });
     setIsModalOpen(true);
   };

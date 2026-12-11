@@ -214,10 +214,17 @@ export default function useDataCenter() {
   const saveRoom = async () => {
     try {
       const values = await roomForm.validateFields();
-      const { rack_rows, ...rest } = values;
+      const { rack_rows, temp_min, temp_max, humidity_min, humidity_max, ...rest } = values;
+      const roomOverride = {
+        tempMin: temp_min,
+        tempMax: temp_max,
+        humidityMin: humidity_min,
+        humidityMax: humidity_max,
+      };
       const payload = {
         ...rest,
         layout_config: layoutWithRows(editingRoom?.layout_config, rack_rows),
+        alert_thresholds: Object.values(roomOverride).some((value) => typeof value === 'number') ? roomOverride : null,
       };
       if (editingRoom) {
         await api.put(`/dc/rooms/${editingRoom.id}`, payload);

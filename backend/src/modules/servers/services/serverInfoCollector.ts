@@ -5,6 +5,7 @@ import { logger } from '../../../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import type { OSType } from '../../scripts/services/commandDispatcher';
 import { getCommandTemplates, detectOSType } from '../../scripts/services/commandDispatcher';
+import { evaluateServerMetrics } from '../../alerts/services/alertThresholds';
 
 interface ServerInfo {
   id: string;
@@ -271,6 +272,14 @@ class ServerInfoCollector {
                 ? 'baseline'
                 : `${((data.disk_read_mbps + (data.disk_write_mbps ?? 0)) * 1024).toFixed(1)} KB/s`;
               serversRepo.updateLastConnected(serverId);
+              evaluateServerMetrics(
+                {
+                  id: serverId,
+                  name: server.name,
+                  alert_thresholds: (server as { alert_thresholds?: string | null }).alert_thresholds,
+                },
+                data,
+              );
               logger.info(`Server metrics collected for ${server.name} (${serverId}): CPU=${data.cpu_usage?.toFixed(1)}%, diskIO=${diskRate}, OS: ${osType}`);
               safeResolve({ success: true, data });
             } catch (error) {

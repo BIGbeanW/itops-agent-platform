@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Search, Clock, AlertTriangle, Lightbulb } from 'lucide-react';
 import clsx from 'clsx';
 import aiApi from '../api';
+import { readableRca } from '../readableRca';
 
 const statusColors: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
@@ -24,7 +25,7 @@ export default function RCADetail() {
 
   const { data: detail, isLoading } = useQuery({
     queryKey: ['root-cause-analysis', id],
-    queryFn: () => aiApi.getRca(id!),
+    queryFn: async () => readableRca(await aiApi.getRca(id!)),
     enabled: !!id,
   });
 

@@ -17,6 +17,7 @@
 
 import { logger } from '../../../utils/logger';
 import db from '../../../models/database';
+import { evaluateRoomReadings } from '../../alerts/services/alertThresholds';
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -32,8 +33,15 @@ function walk(current: number, min: number, max: number, step: number): number {
 function pollRoomEnvironment() {
   try {
     const rooms = db.prepare(`
-      SELECT id, pue FROM dc_rooms
-    `).all() as Array<{ id: string; pue: number }>;
+      SELECT id, name, pue, current_temperature, current_humidity, alert_thresholds FROM dc_rooms
+    `).all() as Array<{
+      id: string;
+      name: string;
+      pue: number;
+      current_temperature: number | null;
+      current_humidity: number | null;
+      alert_thresholds: string | null;
+    }>;
 
     for (const r of rooms) {
       const pue = walk(r.pue || 1.45, 1.2, 1.8, 0.05);
@@ -47,6 +55,7 @@ function pollRoomEnvironment() {
       `).run(pue, totalPower, r.id);
     }
 
+    evaluateRoomReadings(rooms);
     if (rooms.length > 0) {
       logger.debug(`🌡️  采集机房环境: ${rooms.length} 个机房`);
     }

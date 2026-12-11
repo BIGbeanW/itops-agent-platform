@@ -15,6 +15,7 @@
 import { randomUUID } from 'crypto';
 import { alertRepository } from '../../../../repositories';
 import { logger } from '../../../../utils/logger';
+import { loadAlertThresholds } from '../../../alerts/services/alertThresholds';
 import { DEFAULT_CONFIG, type MonitorConfig } from './config';
 import type { MonitorCheck, SelfMonitorReport } from './types';
 import {
@@ -113,6 +114,18 @@ export class SelfMonitorService {
     }
 
     this.isRunning = true;
+    const platform = loadAlertThresholds().platform;
+    this.config = {
+      ...this.config,
+      memoryWarnPercent: platform.memory.warn,
+      memoryCritPercent: platform.memory.crit,
+      diskWarnPercent: platform.disk.warn,
+      diskCritPercent: platform.disk.crit,
+      dbLatencyWarnMs: platform.dbLatencyMs.warn,
+      dbLatencyCritMs: platform.dbLatencyMs.crit,
+      errorRateWarn: platform.errorCount.warn,
+      errorRateCrit: platform.errorCount.crit,
+    };
     const report = await this.performAllChecks();
     this.lastReport = report;
     this.isRunning = false;
@@ -158,6 +171,9 @@ export class SelfMonitorService {
               });
               logger.warn(`🔄 [SelfMonitor] Created alert for: ${key}`);
             }
+          } else {
+            const existing = alertRepository.findActiveBySourceAndTitle('self_monitor', `自监控: ${key} 异常`);
+            if (existing) alertRepository.resolve(existing.id);
           }
         }
       } catch (e) {

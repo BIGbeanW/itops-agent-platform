@@ -20,6 +20,7 @@ export interface Server {
   ssh_key_id?: string;
   vnc_port?: number;
   groups?: Array<{ id: string; name: string }>;
+  alert_thresholds?: string | null;
 }
 
 export interface ServerGroup {

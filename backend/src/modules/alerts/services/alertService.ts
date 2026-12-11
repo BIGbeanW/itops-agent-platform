@@ -262,6 +262,16 @@ export class AlertService {
     return triggeredAlerts;
   }
 
+  /** 本轮检查临时改阈值，不单独写回。随后的 checkAlerts 会保存整份规则。 */
+  applyLiveThresholds(thresholds: Record<string, number>): void {
+    for (const [id, threshold] of Object.entries(thresholds)) {
+      const rule = this.rules.get(id);
+      if (!rule || !Number.isFinite(threshold)) continue;
+      rule.threshold = threshold;
+      this.rules.set(id, rule);
+    }
+  }
+
   private async triggerAlert(
     rule: AlertRule,
     value: number,

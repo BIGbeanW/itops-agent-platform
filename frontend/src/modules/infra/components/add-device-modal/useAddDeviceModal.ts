@@ -22,6 +22,7 @@ import api from '../../../../lib/api';
 import { getAxiosErrorMessage } from '@/lib/errorHandler';
 import { useToast } from '@/contexts/ToastContext';
 import { logger } from '@/lib/logger';
+import { formToOverride, NETWORK_OVERRIDE_KEYS, overrideToFields } from '../../../settings/thresholdValues';
 import {
   type AddDeviceFormData,
   type Credential,
@@ -43,6 +44,8 @@ export interface UseAddDeviceModalResult {
   setActiveTab: (k: TabKey) => void;
   formData: AddDeviceFormData;
   setFormData: React.Dispatch<React.SetStateAction<AddDeviceFormData>>;
+  thresholds: Record<string, string>;
+  setThresholds: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setUseCredential: (b: boolean) => void;
 
   // queries
@@ -70,6 +73,7 @@ export function useAddDeviceModal(
   const [useCredential, setUseCredential] = useState(!!device?.ssh_key_id);
   const [activeTab, setActiveTab] = useState<TabKey>('ssh');
   const [formData, setFormData] = useState<AddDeviceFormData>(() => createDefaultFormData(device));
+  const [thresholds, setThresholds] = useState<Record<string, string>>(() => overrideToFields(device?.alert_thresholds, NETWORK_OVERRIDE_KEYS));
 
   // 获取 SNMP 凭证
   const { data: snmpCredentialsData = [] } = useQuery({
@@ -127,7 +131,10 @@ export function useAddDeviceModal(
 
       setIsSubmitting(true);
       try {
-        const payload: Record<string, unknown> = { ...formData };
+        const payload: Record<string, unknown> = {
+          ...formData,
+          alert_thresholds: formToOverride(thresholds, NETWORK_OVERRIDE_KEYS),
+        };
 
         if (isEditing) {
           if (!formData.password) delete payload.password;
@@ -154,7 +161,7 @@ export function useAddDeviceModal(
         setIsSubmitting(false);
       }
     },
-    [formData, useCredential, isEditing, device, toast, onSuccessCallback],
+    [formData, thresholds, useCredential, isEditing, device, toast, onSuccessCallback],
   );
 
   const handleTestConnection = useCallback(async () => {
@@ -241,6 +248,8 @@ export function useAddDeviceModal(
     setActiveTab,
     formData,
     setFormData,
+    thresholds,
+    setThresholds,
     setUseCredential,
 
     snmpCredentials,

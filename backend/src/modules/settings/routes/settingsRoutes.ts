@@ -9,6 +9,7 @@ import { credentialService } from '../../auth/services/credentialService';
 import { requireRole } from '../../../middleware/auth';
 import { settingsCrudService } from '../services/settingsCrudService';
 import { brandingService } from '../services/brandingService';
+import { loadAlertThresholds, saveAlertThresholds } from '../../alerts/services/alertThresholds';
 
 const LOGO_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
 const uploadLogo = multer({
@@ -36,6 +37,26 @@ router.put('/', (req: Request, res: Response) => {
     res.json({ success: true, message: 'Settings updated' });
   } catch {
     res.status(500).json({ success: false, error: 'Failed to update settings' });
+  }
+});
+
+router.get('/alert-thresholds', requireRole('admin'), (_req: Request, res: Response) => {
+  try {
+    res.json({ success: true, data: loadAlertThresholds() });
+  } catch {
+    res.status(500).json({ success: false, error: 'Failed to load alert thresholds' });
+  }
+});
+
+router.put('/alert-thresholds', requireRole('admin'), (req: Request, res: Response) => {
+  try {
+    const result = saveAlertThresholds(req.body);
+    if (result.error || !result.settings) {
+      return res.status(400).json({ success: false, error: result.error || '无效的告警阈值', message: result.error || '无效的告警阈值' });
+    }
+    res.json({ success: true, data: result.settings });
+  } catch {
+    res.status(500).json({ success: false, error: 'Failed to save alert thresholds' });
   }
 });
 

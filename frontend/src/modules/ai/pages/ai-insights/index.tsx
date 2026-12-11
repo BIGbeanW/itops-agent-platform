@@ -3,6 +3,7 @@ import aiApi, { type AiRemediationStats } from '../../api';
 import { TrendingUp, Clock, CheckCircle, BookOpen, BarChart3, AlertTriangle } from 'lucide-react';
 import type { StatsCard } from './types';
 import type { RootCauseAnalysis, Knowledge } from '../../api';
+import { readableRca } from '../../readableRca';
 
 /**
  * 把 delta 转为"±x% vs 上周"格式
@@ -263,7 +264,7 @@ export default function AIInsights() {
                         <div className="flex-1 min-w-0">
                           <div className="text-sm text-text-primary font-medium truncate">{rca.title}</div>
                           {rca.root_cause && (
-                            <div className="text-xs text-text-secondary mt-1 line-clamp-2">{rca.root_cause}</div>
+                            <div className="text-xs text-text-secondary mt-1 line-clamp-2">{readableRca({ root_cause: rca.root_cause }).root_cause}</div>
                           )}
                           <div className="text-xs text-text-tertiary mt-2">
                             {new Date(rca.created_at).toLocaleString('zh-CN', {

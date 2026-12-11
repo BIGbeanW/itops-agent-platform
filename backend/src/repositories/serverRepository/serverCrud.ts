@@ -216,6 +216,11 @@ export const serversRepo = {
     );
   },
 
+  /** 单独写入告警阈值例外。null 表示跟随全局。 */
+  updateAlertThresholds(id: string, value: string | null): void {
+    db.prepare(`UPDATE servers SET alert_thresholds = ?, updated_at = datetime('now','localtime') WHERE id = ?`).run(value, id);
+  },
+
   /** 删除服务器 */
   delete(id: string): void {
     db.prepare('DELETE FROM servers WHERE id = ?').run(id);

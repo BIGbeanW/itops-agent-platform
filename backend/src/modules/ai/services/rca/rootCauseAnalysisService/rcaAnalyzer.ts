@@ -9,9 +9,26 @@ import EnhancedRAGService from '../../remediation/enhancedRAGService';
 import { RCA_PROMPT } from '../../../prompts/rcaPrompt';
 import { loadAlertEvidence } from '../../../../alerts/services/alertEvidenceService';
 import type { RootCauseAnalysis, UpdateRCAInput } from './rcaTypes';
+import { extractModelJson } from './extractModelJson';
 import type { AlertRecord } from '../../../../../repositories';
 
 const ragService = new EnhancedRAGService();
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+function timelineList(value: unknown): Array<{ time: string; event: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const row = item as { time?: unknown; event?: unknown };
+    const event = typeof row.event === 'string' ? row.event : '';
+    if (!event) return [];
+    return [{ time: typeof row.time === 'string' ? row.time : '', event }];
+  });
+}
 
 export function performRuleEngineAnalysis(rca: RootCauseAnalysis): UpdateRCAInput {
   let alertInfo = { title: rca.title, content: rca.description || '' };
@@ -110,43 +127,25 @@ ${alertInfo}
 
   try {
     const response = await generateCompletion(prompt);
-
-    // 解析LLM响应
-    let analysisData;
-    try {
-      const jsonBlockMatch = response.match(/```json\s*\n([\s\S]*?)\n?\s*```/);
-      let jsonStr: string | null = null;
-      if (jsonBlockMatch) {
-        jsonStr = jsonBlockMatch[1];
-      } else {
-        const lastBrace = response.lastIndexOf('}');
-        const firstBrace = response.lastIndexOf('{', lastBrace);
-        if (firstBrace !== -1 && lastBrace !== -1) {
-          jsonStr = response.substring(firstBrace, lastBrace + 1);
-        }
-      }
-      if (jsonStr) {
-        analysisData = JSON.parse(jsonStr);
-      } else {
-        throw new Error('无法解析LLM响应');
-      }
-    } catch {
-      analysisData = {
-        root_cause: response.substring(0, 500),
-        symptoms: ['系统异常'],
+    const analysisData = extractModelJson(response);
+    if (!analysisData || typeof analysisData.root_cause !== 'string') {
+      return {
+        status: 'completed',
+        root_cause: response.trim().slice(0, 2000) || '需要进一步调查',
+        symptoms: [],
         timeline: [],
         evidence: [],
-        recommendations: ['进一步调查']
+        recommendations: ['进一步调查'],
       };
     }
 
     return {
       status: 'completed',
       root_cause: analysisData.root_cause,
-      symptoms: analysisData.symptoms,
-      timeline: analysisData.timeline,
-      evidence: analysisData.evidence,
-      recommendations: analysisData.recommendations
+      symptoms: stringList(analysisData.symptoms),
+      timeline: timelineList(analysisData.timeline),
+      evidence: stringList(analysisData.evidence),
+      recommendations: stringList(analysisData.recommendations),
     };
   } catch (error) {
     throw new Error('LLM分析失败: ' + (error as Error).message);
@@ -385,26 +384,9 @@ export async function analyzeWithLLM(alert: {
 
   try {
     const response = await generateCompletion(prompt);
+    const analysisData = extractModelJson(response);
 
-    let analysisData;
-    try {
-      const jsonBlockMatch = response.match(/```json\s*\n([\s\S]*?)\n?\s*```/);
-      let jsonStr: string | null = null;
-      if (jsonBlockMatch) {
-        jsonStr = jsonBlockMatch[1];
-      } else {
-        const lastBrace = response.lastIndexOf('}');
-        const firstBrace = response.lastIndexOf('{', lastBrace);
-        if (firstBrace !== -1 && lastBrace !== -1) {
-          jsonStr = response.substring(firstBrace, lastBrace + 1);
-        }
-      }
-      if (jsonStr) {
-        analysisData = JSON.parse(jsonStr);
-      } else {
-        throw new Error('无法解析LLM响应');
-      }
-    } catch {
+    if (!analysisData || typeof analysisData.root_cause !== 'string') {
       logger.warn(`⚠️ [RCA] LLM响应不是规定的 JSON，保留原文`);
       const text = response.trim().slice(0, 2000);
       if (text) {
@@ -417,10 +399,6 @@ export async function analyzeWithLLM(alert: {
           recommendations: ['对照错误日志里的请求路径继续排查']
         };
       }
-      analysisData = null;
-    }
-
-    if (!analysisData) {
       return generateFallbackAnalysis({
         id: '',
         alert_id: alert.id,
@@ -434,11 +412,11 @@ export async function analyzeWithLLM(alert: {
 
     return {
       status: 'completed',
-      root_cause: analysisData.root_cause || '需要进一步调查',
-      symptoms: analysisData.symptoms || ['系统异常'],
-      timeline: analysisData.timeline || [],
-      evidence: analysisData.evidence || [],
-      recommendations: analysisData.recommendations || ['进一步调查']
+      root_cause: analysisData.root_cause,
+      symptoms: stringList(analysisData.symptoms),
+      timeline: timelineList(analysisData.timeline),
+      evidence: stringList(analysisData.evidence),
+      recommendations: stringList(analysisData.recommendations),
     };
   } catch (error) {
     logger.error(`❌ [RCA] LLM调用失败: ${error instanceof Error ? error.message : 'Unknown'}`);

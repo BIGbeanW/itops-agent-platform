@@ -22,6 +22,7 @@ import {
   executeCustomDescriptionInspection,
 } from './executionOps';
 import { generateSummary } from './summaryOps';
+import { applyNetworkThresholds } from '../../../alerts/services/alertThresholds';
 
 /** 单设备巡检（公开入口） */
 export async function inspectDevice(
@@ -77,6 +78,8 @@ export async function inspectDevice(
       commandsExecuted += customResults.length;
       commandsFailed += customResults.filter((r) => r.status === 'error').length;
     }
+
+    applyNetworkThresholds(device, results);
 
     const durationMs = Date.now() - startTime;
     const status =

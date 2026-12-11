@@ -24,6 +24,7 @@ export interface NetworkDevice {
   snmp_enabled?: number;
   snmp_credential_id?: string;
   snmp_port?: number;
+  alert_thresholds?: string | null;
 }
 
 export interface Credential {

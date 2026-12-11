@@ -28,6 +28,7 @@
 import { Loader2, CheckCircle2, AlertCircle, Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNotificationSettings } from './notification-settings/useNotificationSettings';
+import { AlertThresholdSection } from './AlertThresholdSection';
 import { mergeNotificationConfig } from './notification-settings/helpers';
 import { WebhookChannelSection } from './notification-settings/WebhookChannelSection';
 import { EmailChannelSection } from './notification-settings/EmailChannelSection';
@@ -56,6 +57,7 @@ export default function NotificationSettings() {
       </div>
 
       <div className="space-y-6">
+        <AlertThresholdSection />
         {/* ==================== 通知渠道配置 ==================== */}
         <div className="bg-background rounded-lg p-5 space-y-5">
           <h4 className="font-medium text-text-primary">通知渠道</h4>

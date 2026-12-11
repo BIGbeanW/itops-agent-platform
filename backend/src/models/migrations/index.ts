@@ -120,6 +120,8 @@ import v060AgentExecutionsArchive from './v060_agent_executions_archive';
 import v061CmdbSyncTables from './v061_cmdb_sync_tables';
 // === 磁盘读写速率 v062 ===
 import v062DiskIoMetrics from './v062_disk_io_metrics';
+// === 告警阈值例外 v063 ===
+import v063AlertThresholds from './v063_alert_thresholds';
 
 // Helper: wrap sync up/down into async
 function wrapAsync(fn: (db: any) => void): (db: any) => Promise<void> {
@@ -378,6 +380,8 @@ export const ALL_MIGRATIONS: Migration[] = [
   v061CmdbSyncTables,
   // v062: 磁盘读写累计字节与区间速率
   v062DiskIoMetrics,
+  // v063: 服务器、网络设备、机房的告警阈值例外
+  v063AlertThresholds,
 ];
 
 export function createMigrationManager(db: any): MigrationManager {

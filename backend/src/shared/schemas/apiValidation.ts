@@ -27,6 +27,14 @@ export const serverSchemas = {
     tags: z.array(z.string()).optional(),
     ssh_key_id: z.string().uuid().optional(),
     group_ids: z.array(z.string().uuid()).optional(),
+    alert_thresholds: z.object({
+      cpuWarn: z.number().finite().nullable().optional(),
+      cpuCrit: z.number().finite().nullable().optional(),
+      memoryWarn: z.number().finite().nullable().optional(),
+      memoryCrit: z.number().finite().nullable().optional(),
+      diskWarn: z.number().finite().nullable().optional(),
+      diskCrit: z.number().finite().nullable().optional(),
+    }).nullable().optional(),
   }),
   updateServer: z.object({
     name: z.string().min(1).max(100).optional(),
@@ -41,6 +49,14 @@ export const serverSchemas = {
     tags: z.array(z.string()).optional(),
     ssh_key_id: z.string().uuid().optional(),
     group_ids: z.array(z.string().uuid()).optional(),
+    alert_thresholds: z.object({
+      cpuWarn: z.number().finite().nullable().optional(),
+      cpuCrit: z.number().finite().nullable().optional(),
+      memoryWarn: z.number().finite().nullable().optional(),
+      memoryCrit: z.number().finite().nullable().optional(),
+      diskWarn: z.number().finite().nullable().optional(),
+      diskCrit: z.number().finite().nullable().optional(),
+    }).nullable().optional(),
   }),
   serverId: z.object({
     id: z.string().uuid('无效的服务器ID'),

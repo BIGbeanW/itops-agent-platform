@@ -1,6 +1,7 @@
 import { Button, Modal, Form, Input, Select, Tag, Space, Popconfirm, Table, InputNumber } from 'antd';
 import { Edit, Trash2, Search } from 'lucide-react';
 import { rackRowsOf } from '../../roomLayout';
+import { readOverride } from '../../../settings/thresholdValues';
 import type useDataCenter from './useDataCenter';
 import type { Room } from './types';
 
@@ -34,7 +35,15 @@ export default function RoomManagement({ dc }: Props) {
           <Button type="link" size="small" icon={<Edit size={14} />}
             onClick={() => {
               dc.setEditingRoom(rec);
-              dc.roomForm.setFieldsValue({ ...rec, rack_rows: rackRowsOf(rec.layout_config) });
+              const climate = readOverride(rec.alert_thresholds);
+              dc.roomForm.setFieldsValue({
+                ...rec,
+                rack_rows: rackRowsOf(rec.layout_config),
+                temp_min: climate.tempMin ?? null,
+                temp_max: climate.tempMax ?? null,
+                humidity_min: climate.humidityMin ?? null,
+                humidity_max: climate.humidityMax ?? null,
+              });
               dc.setRoomModalOpen(true);
             }}>编辑</Button>
           <Popconfirm title="确定删除?" onConfirm={() => dc.deleteRoom(rec.id)}>
@@ -83,6 +92,14 @@ export default function RoomManagement({ dc }: Props) {
           </div>
           <Form.Item name="sort_order" label="排序">
             <InputNumber min={0} step={1} style={{ width: 160 }} placeholder="数字越小越靠前" />
+          </Form.Item>
+          <Form.Item label="温湿度阈值" extra="留空跟随系统设置。只在收到实际温湿度时判断">
+            <div className="grid grid-cols-2 gap-3">
+              <Form.Item name="temp_min" noStyle><InputNumber style={{ width: '100%' }} placeholder="温度下限" /></Form.Item>
+              <Form.Item name="temp_max" noStyle><InputNumber style={{ width: '100%' }} placeholder="温度上限" /></Form.Item>
+              <Form.Item name="humidity_min" noStyle><InputNumber style={{ width: '100%' }} placeholder="湿度下限" /></Form.Item>
+              <Form.Item name="humidity_max" noStyle><InputNumber style={{ width: '100%' }} placeholder="湿度上限" /></Form.Item>
+            </div>
           </Form.Item>
           <Form.Item name="rack_rows" label="排列规则" extra="数字孪生里该机房的机柜排数。不选则自动，机柜较多时为三排">
             <Select allowClear placeholder="自动（三排）" style={{ width: 200 }}>

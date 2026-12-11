@@ -5,6 +5,7 @@ import { dbHealthRepository } from '../../../repositories';
 import { logger } from '../../../utils/logger';
 import { getIOInstance } from '../../../shared/websocket/io';
 import { alertService } from '../../alerts/services/alertService';
+import { loadAlertThresholds } from '../../alerts/services/alertThresholds';
 
 export interface SystemHealth {
   status: 'healthy' | 'degraded' | 'unhealthy';
@@ -246,6 +247,12 @@ export class HealthService {
 
     if (Object.keys(metrics).length > 0) {
       try {
+        const platform = loadAlertThresholds().platform;
+        alertService.applyLiveThresholds({
+          'high-memory-usage': platform.memory.crit,
+          'disk-space-low': platform.disk.warn,
+          'database-slow': platform.dbLatencyMs.crit,
+        });
         const alerts = await alertService.checkAlerts(metrics);
         if (alerts.length > 0) {
           logger.info(`Health check triggered ${alerts.length} alert(s)`, {

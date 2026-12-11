@@ -11,6 +11,7 @@
 import { randomUUID } from 'crypto';
 import { serverRepository } from '../../../repositories';
 import { encrypt } from '../../auth/services/encryptionService';
+import { compactOverride, SERVER_OVERRIDE_KEYS } from '../../alerts/services/alertThresholds';
 
 export interface Server {
   id: string;
@@ -31,6 +32,7 @@ export type ServerCreateInput = {
   os_type?: string;
   ssh_key_id?: string;
   group_ids?: string[];
+  alert_thresholds?: Record<string, number | null> | null;
 };
 
 export type ServerUpdateInput = Partial<ServerCreateInput> & { enabled?: number };
@@ -90,6 +92,9 @@ export const serverCrudService = {
     if (input.group_ids !== undefined) {
       serverRepository.groups.replaceMappings(id, input.group_ids);
     }
+    if (input.alert_thresholds !== undefined) {
+      serverRepository.servers.updateAlertThresholds(id, compactOverride(input.alert_thresholds, SERVER_OVERRIDE_KEYS));
+    }
     return { success: true, data: { id } };
   },
 
@@ -140,6 +145,9 @@ export const serverCrudService = {
     });
     if (input.group_ids !== undefined) {
       serverRepository.groups.replaceMappings(id, input.group_ids);
+    }
+    if (input.alert_thresholds !== undefined) {
+      serverRepository.servers.updateAlertThresholds(id, compactOverride(input.alert_thresholds, SERVER_OVERRIDE_KEYS));
     }
     return { success: true };
   },

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import type { Server, ServerGroup } from './types';
 import { SshKeySection } from './SshKeySection';
+import { OptionalNumberFields } from '../../settings/OptionalNumberFields';
 
 function flattenGroups(groups: ServerGroup[], depth = 0): Array<{ id: string; label: string }> {
   return groups.flatMap((group) => [
@@ -24,6 +25,12 @@ interface FormData {
   vnc_port: number;
   vnc_password: string;
   group_id: string;
+  cpuWarn: string;
+  cpuCrit: string;
+  memoryWarn: string;
+  memoryCrit: string;
+  diskWarn: string;
+  diskCrit: string;
 }
 
 interface ServerFormModalProps {
@@ -291,6 +298,27 @@ export function ServerFormModal({
               <p className="mt-1 text-xs text-text-tertiary">添加服务器后，标签将在此处显示为可选项</p>
             )}
           </div>
+
+          <OptionalNumberFields
+            hint="留空跟随系统设置里的全局阈值"
+            values={{
+              cpuWarn: formData.cpuWarn,
+              cpuCrit: formData.cpuCrit,
+              memoryWarn: formData.memoryWarn,
+              memoryCrit: formData.memoryCrit,
+              diskWarn: formData.diskWarn,
+              diskCrit: formData.diskCrit,
+            }}
+            onChange={(key, value) => onFormDataChange({ ...formData, [key]: value })}
+            fields={[
+              { key: 'cpuWarn', label: 'CPU 警告 %' },
+              { key: 'cpuCrit', label: 'CPU 严重 %' },
+              { key: 'memoryWarn', label: '内存 警告 %' },
+              { key: 'memoryCrit', label: '内存 严重 %' },
+              { key: 'diskWarn', label: '磁盘 警告 %' },
+              { key: 'diskCrit', label: '磁盘 严重 %' },
+            ]}
+          />
 
           {formData.os_type === 'windows' && (
             <div className="pt-2 border-t border-border">

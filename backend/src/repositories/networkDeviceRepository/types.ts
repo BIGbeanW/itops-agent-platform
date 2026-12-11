@@ -104,6 +104,7 @@ export interface NetworkDeviceUpdateInput {
   snmp_enabled?: number;
   snmp_credential_id?: string | null;
   snmp_port?: number;
+  alert_thresholds?: string | null;
 }
 
 /** 设备发现导入的简化输入 */

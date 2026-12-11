@@ -219,7 +219,7 @@ export const networkDeviceCoreRepo = {
    */
   getFullCredentials(id: string): NetworkDeviceCredentials | undefined {
     return db.prepare(`
-      SELECT id, name, ip_address, vendor, ssh_port, username, password, enable_password
+      SELECT id, name, ip_address, vendor, ssh_port, username, password, enable_password, alert_thresholds
       FROM network_devices WHERE id = ?
     `).get(id) as NetworkDeviceCredentials | undefined;
   },
@@ -404,6 +404,7 @@ export const networkDeviceCoreRepo = {
     if (fields.snmp_enabled !== undefined) { setClauses.push('snmp_enabled = ?'); values.push(fields.snmp_enabled); }
     if (fields.snmp_credential_id !== undefined) { setClauses.push('snmp_credential_id = ?'); values.push(fields.snmp_credential_id); }
     if (fields.snmp_port !== undefined) { setClauses.push('snmp_port = ?'); values.push(fields.snmp_port); }
+    if (fields.alert_thresholds !== undefined) { setClauses.push('alert_thresholds = ?'); values.push(fields.alert_thresholds); }
 
     if (setClauses.length === 0) return 0;
 

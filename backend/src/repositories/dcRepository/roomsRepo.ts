@@ -85,6 +85,10 @@ export const roomsRepo = {
     );
   },
 
+  updateAlertThresholds(id: string, value: string | null): void {
+    db.prepare(`UPDATE dc_rooms SET alert_thresholds = ?, updated_at = datetime('now','localtime') WHERE id = ?`).run(value, id);
+  },
+
   delete(id: string): void {
     // v058 migration 已为 dc_racks.room_id 加 FK ON DELETE CASCADE，
     // 即可级联 dc_rack_slots、dc_pdus.rack_id (SET NULL)

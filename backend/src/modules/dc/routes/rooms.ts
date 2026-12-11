@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { getErrorMessage } from '../../../utils/errorHelpers';
 import { requireRole } from '../../../middleware/auth';
 import { logger } from '../../../utils/logger';
+import { compactOverride, ROOM_OVERRIDE_KEYS } from '../../alerts/services/alertThresholds';
 
 const router = Router();
 
@@ -23,9 +24,12 @@ router.get('/', (_req: Request, res: Response) => {
 // POST /rooms — 创建机房
 router.post('/', requireRole('admin', 'operator'), (req: Request, res: Response) => {
   try {
-    const { name, label, description, width_m, depth_m, sort_order, layout_config } = req.body;
+    const { name, label, description, width_m, depth_m, sort_order, layout_config, alert_thresholds } = req.body;
     const id = crypto.randomUUID();
     dcCrudService.rooms.create({ id, name, label, description, width_m, depth_m, sort_order, layout_config });
+    if (alert_thresholds !== undefined) {
+      dcCrudService.rooms.updateAlertThresholds(id, compactOverride(alert_thresholds, ROOM_OVERRIDE_KEYS));
+    }
     res.json({ success: true, data: { id } });
   } catch (error: unknown) {
     logger.error('Failed to operate dc rooms', error);
@@ -36,8 +40,11 @@ router.post('/', requireRole('admin', 'operator'), (req: Request, res: Response)
 // PUT /rooms/:id — 更新机房
 router.put('/:id', requireRole('admin', 'operator'), (req: Request, res: Response) => {
   try {
-    const { name, label, description, width_m, depth_m, layout_config, sort_order } = req.body;
+    const { name, label, description, width_m, depth_m, layout_config, sort_order, alert_thresholds } = req.body;
     dcCrudService.rooms.update(req.params.id, { name, label, description, width_m, depth_m, layout_config, sort_order });
+    if (alert_thresholds !== undefined) {
+      dcCrudService.rooms.updateAlertThresholds(req.params.id, compactOverride(alert_thresholds, ROOM_OVERRIDE_KEYS));
+    }
     res.json({ success: true });
   } catch (error: unknown) {
     logger.error('Failed to operate dc rooms', error);

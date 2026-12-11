@@ -45,6 +45,7 @@ export interface Room {
   description?: string;
   sort_order?: number;
   layout_config?: string;
+  alert_thresholds?: string | null;
 }
 
 export interface Rack {

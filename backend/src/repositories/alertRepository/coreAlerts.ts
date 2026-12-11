@@ -144,7 +144,13 @@ export function createSimple(input: {
 }
 
 /** 更新告警正文和 metadata，供自监控刷新错误原文 */
-export function updateContent(id: string, content: string, metadata: Record<string, unknown>): void {
+export function updateContent(id: string, content: string, metadata: Record<string, unknown>, severity?: string): void {
+  if (severity) {
+    db.prepare(`
+      UPDATE alerts SET content = ?, metadata = ?, severity = ?, updated_at = datetime('now','localtime') WHERE id = ?
+    `).run(content, JSON.stringify(metadata), severity, id);
+    return;
+  }
   db.prepare(`
     UPDATE alerts SET content = ?, metadata = ?, updated_at = datetime('now','localtime') WHERE id = ?
   `).run(content, JSON.stringify(metadata), id);

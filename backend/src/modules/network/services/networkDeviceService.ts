@@ -4,6 +4,7 @@ import { logger } from '../../../utils/logger';
 import { encrypt, decrypt } from '../../auth/services/encryptionService';
 import type { VendorType } from './vendorAdapter';
 import { networkDeviceRepository, sshKeysRepo, snmpInspectionRepo } from '../../../repositories';
+import { compactOverride, NETWORK_OVERRIDE_KEYS } from '../../alerts/services/alertThresholds';
 
 export interface NetworkDevice {
   id: string;
@@ -47,6 +48,7 @@ export interface CreateDeviceRequest {
   snmp_enabled?: number;
   snmp_credential_id?: string;
   snmp_port?: number;
+  alert_thresholds?: unknown;
 }
 
 export interface UpdateDeviceRequest {
@@ -63,6 +65,7 @@ export interface UpdateDeviceRequest {
   snmp_enabled?: number;
   snmp_credential_id?: string;
   snmp_port?: number;
+  alert_thresholds?: unknown;
 }
 
 class NetworkDeviceService {
@@ -126,6 +129,12 @@ class NetworkDeviceService {
       snmp_port: data.snmp_port || 161,
     });
 
+    if (data.alert_thresholds !== undefined) {
+      networkDeviceRepository.update(id, {
+        alert_thresholds: compactOverride(data.alert_thresholds, NETWORK_OVERRIDE_KEYS),
+      });
+    }
+
     logger.info(`Network device created: ${data.name} (${data.ip_address})`);
 
     return this.getDeviceById(id)!;
@@ -155,6 +164,9 @@ class NetworkDeviceService {
     if (data.snmp_enabled !== undefined) fields.snmp_enabled = data.snmp_enabled ? 1 : 0;
     if (data.snmp_credential_id !== undefined) fields.snmp_credential_id = data.snmp_credential_id || null;
     if (data.snmp_port !== undefined) fields.snmp_port = data.snmp_port;
+    if (data.alert_thresholds !== undefined) {
+      fields.alert_thresholds = compactOverride(data.alert_thresholds, NETWORK_OVERRIDE_KEYS);
+    }
 
     // 如果切换了凭证，更新认证信息
     if (data.ssh_key_id !== undefined && data.ssh_key_id) {

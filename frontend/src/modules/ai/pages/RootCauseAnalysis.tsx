@@ -5,6 +5,7 @@ import api from '../../../lib/api';
 import { getAxiosErrorMessage } from '../../../lib/errorHandler';
 import BackToAlerts from '../../../shared/components/BackToAlerts';
 import RecommendationCard from '../components/RecommendationCard';
+import { readableRca } from '../readableRca';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 interface RootCauseAnalysis {
@@ -41,7 +42,7 @@ export default function RootCauseAnalysisPage() {
     queryKey: ['rootCauseAnalyses'],
     queryFn: async () => {
       const { data } = await api.get('/root-cause-analysis');
-      return data || [];
+      return ((data || []) as RootCauseAnalysis[]).map(readableRca);
     }
   });
 
@@ -91,14 +92,14 @@ export default function RootCauseAnalysisPage() {
     queryFn: async () => {
       const loadOrAnalyze = async (existing: RootCauseAnalysis | null): Promise<RootCauseAnalysis | null> => {
         if (existing && (existing.status === 'completed' || existing.status === 'analyzing')) {
-          return existing;
+          return readableRca(existing);
         }
         if (existing?.id) {
           const { data } = await api.post(`/root-cause-analysis/${existing.id}/analyze`);
-          return data as RootCauseAnalysis;
+          return readableRca(data as RootCauseAnalysis);
         }
         const { data } = await api.post(`/root-cause-analysis/auto-analyze/${alertId}`);
-        return (data || null) as RootCauseAnalysis | null;
+        return data ? readableRca(data as RootCauseAnalysis) : null;
       };
 
       try {
@@ -123,10 +124,10 @@ export default function RootCauseAnalysisPage() {
     mutationFn: async (existing: RootCauseAnalysis | null) => {
       if (existing?.id) {
         const { data } = await api.post(`/root-cause-analysis/${existing.id}/analyze`);
-        return data as RootCauseAnalysis;
+        return readableRca(data as RootCauseAnalysis);
       }
       const { data } = await api.post(`/root-cause-analysis/auto-analyze/${alertId}`);
-      return data as RootCauseAnalysis;
+      return readableRca(data as RootCauseAnalysis);
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['rca-by-alert', alertId], data);
